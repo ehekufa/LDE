@@ -41,6 +41,7 @@ def main(argv=None) -> int:
         ("appmenu", "appmenu"),
         ("quick", "quick"),
         ("calendar", "calendar"),
+        ("store", "store"),
         ("settings-theme", "settings"),
         ("switcher", "switcher"),
     )
@@ -56,7 +57,7 @@ def main(argv=None) -> int:
             desktop.state.overlay = overlay
             desktop.state.settings_section = "theme"
             canvas = desktop.render_frame()
-            if overlay in ("switcher", "settings"):
+            if overlay in ("switcher", "settings", "store"):
                 surface = next(s for s in desktop.surfaces() if s.key == overlay)
                 layer = desktop.render_surface(overlay, surface.box)
                 canvas.paste(layer.image, (int(surface.box[0]), int(surface.box[1])))

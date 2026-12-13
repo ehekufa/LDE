@@ -170,6 +170,64 @@ class Context:
         self.state.close_overlay()
         return True
 
+    # --- магазин приложений ---------------------------------------------
+    def _do_store_toggle(self, data=None):
+        if self.state.overlay == "store":
+            self.state.close_overlay()
+        else:
+            self.state.open_overlay("store")
+        return True
+
+    def _do_store_open(self, data=None):
+        self.state.open_overlay("store")
+        return True
+
+    def _do_store_close(self, data=None):
+        self.state.close_overlay()
+        return True
+
+    def _do_store_category(self, category):
+        self.state.store_category = category
+        self.state.store_scroll = 0
+        return True
+
+    def _do_store_scroll(self, delta):
+        self.state.store_scroll = max(0, self.state.store_scroll + int(delta))
+        return True
+
+    def _do_store_card(self, app_id):
+        """Клик по карточке — либо установка, либо запуск установленного."""
+        store = self.state.store
+        if store.is_installed(app_id):
+            return self._do_store_launch(app_id)
+        return self._do_store_install(app_id)
+
+    def _do_store_install(self, app_id):
+        ok, reason = self.state.store.install(app_id)
+        if not ok:
+            self.state.toast(f"Установка: {reason}", 5.0)
+            return False
+        self.state.toast("Установка запущена — статус виден в карточке", 4.0)
+        return True
+
+    def _do_store_remove(self, app_id):
+        ok, reason = self.state.store.remove(app_id)
+        if not ok:
+            self.state.toast(f"Удаление: {reason}", 4.5)
+            return False
+        self.state.toast("Удаление запущено", 4.0)
+        return True
+
+    def _do_store_launch(self, app_id):
+        ok, message = self.state.store.launch(app_id)
+        if not ok:
+            self.state.toast(message, 4.5)
+            return False
+        if message:
+            self.state.toast(message, 3.0)
+        self.state.close_overlay()
+        return True
+
     def _do_menu_open(self, data=None):
         self.state.open_overlay("appmenu")
         return True
@@ -414,6 +472,8 @@ class Context:
             return True
         if state.overlay == "appmenu":
             return self._menu_key(name, text)
+        if state.overlay == "store":
+            return self._store_key(name, text)
         if state.overlay in ("quick", "calendar", "settings"):
             if name == "TAB":
                 self._cycle_settings_section(1)
@@ -438,6 +498,25 @@ class Context:
         except ValueError:
             index = 0
         self.state.settings_section = sections[(index + direction) % len(sections)]
+
+    def _store_key(self, name: str, text: str) -> bool:
+        """Поиск в магазине: печать, Backspace, стрелки для прокрутки."""
+        state = self.state
+        if name == "UP":
+            state.store_scroll = max(0, state.store_scroll - 1)
+            return True
+        if name == "DOWN":
+            state.store_scroll += 1
+            return True
+        if name == "BACKSPACE":
+            state.store_query = state.store_query[:-1]
+            state.store_scroll = 0
+            return True
+        if text:
+            state.store_query += text
+            state.store_scroll = 0
+            return True
+        return False
 
     def _menu_key(self, name: str, text: str) -> bool:
         state = self.state

@@ -49,6 +49,15 @@ class State:
         self.settings_section = "theme"
         self.settings_scroll = 0
 
+        # Магазин приложений: запрос, категория, прокрутка, строки кадра.
+        from lde.system.store import PackageStore
+
+        self.store = PackageStore()
+        self.store_query = ""
+        self.store_category = "Все"
+        self.store_scroll = 0
+        self.store_rows: list = []
+
         # Короткие сообщения (toast).
         self.toast_text = ""
         self.toast_until = 0.0
@@ -109,7 +118,11 @@ class State:
     # --- меню приложений -------------------------------------------------
     def open_overlay(self, name: str) -> None:
         self.overlay = name
-        if name == "appmenu":
+        if name == "store":
+            self.store.refresh_installed()
+            self.store_scroll = 0
+            self.store_rows = self.store.search(self.store_query, self.store_category)
+        elif name == "appmenu":
             self.menu_query = ""
             self.menu_mode = "apps"
             self.menu_index = 0
@@ -141,6 +154,12 @@ class State:
             self.menu_scroll = self.menu_index
         elif self.menu_index >= self.menu_scroll + max(1, visible_rows):
             self.menu_scroll = self.menu_index - max(1, visible_rows) + 1
+
+    def store_ensure_visible(self, visible_rows: int, total: int) -> None:
+        """Держит прокрутку магазина в пределах списка (карточки одного размера)."""
+        visible_rows = max(1, visible_rows)
+        max_scroll = max(0, total - visible_rows)
+        self.store_scroll = max(0, min(self.store_scroll, max_scroll))
 
     def switcher_move(self, delta: int) -> None:
         if not self.windows:

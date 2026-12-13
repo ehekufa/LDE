@@ -84,6 +84,7 @@ _BASE_METRICS = {
     "settings_width": 760,
     "settings_height": 560,
     "quick_width": 340,
+    "store_width": 720,
     "calendar_width": 360,
     "switcher_width": 560,
 }

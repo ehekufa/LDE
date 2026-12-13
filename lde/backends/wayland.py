@@ -257,8 +257,10 @@ class SeatInput:
     def _axis(self, _pointer, time_ms, axis, value):
         if self.target is None:
             return
-        if self.backend.desktop.state.overlay == "appmenu":
-            self.backend.desktop.ctx.dispatch("menu.scroll", 1 if value > 0 else -1)
+        overlay = self.backend.desktop.state.overlay
+        if overlay in ("appmenu", "store"):
+            action = "menu.scroll" if overlay == "appmenu" else "store.scroll"
+            self.backend.desktop.ctx.dispatch(action, 1 if value > 0 else -1)
             self.backend.request_paint()
 
 

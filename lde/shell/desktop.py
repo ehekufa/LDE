@@ -18,6 +18,7 @@ from lde.shell.calendar import CalendarPanel
 from lde.shell.panel import Panel
 from lde.shell.quicksettings import QuickSettings
 from lde.shell.settings_panel import SettingsPanel
+from lde.shell.store_panel import StorePanel
 from lde.shell.state import State
 from lde.shell.switcher import WindowSwitcher
 from lde.shell.toast import Toast
@@ -61,6 +62,7 @@ class Desktop:
             "quick": QuickSettings(self.ctx),
             "calendar": CalendarPanel(self.ctx),
             "settings": SettingsPanel(self.ctx),
+            "store": StorePanel(self.ctx),
             "toast": Toast(self.ctx),
         }
         self.overlay_provider = overlay_provider  # callable() -> "switcher"|None

@@ -142,7 +142,7 @@ def render_screenshot(path, width=1280, height=720, overlay=None, demo=False,
         if overlay == "appmenu":
             desktop.state.menu_query = ""
     canvas = desktop.render_frame(width, height)
-    if overlay in ("switcher", "settings", "appmenu", "quick", "calendar"):
+    if overlay in ("switcher", "settings", "appmenu", "quick", "calendar", "store"):
         # Всплывающие панели на весь экран рисуем повторно поверх кадра.
         surface = next(s for s in desktop.surfaces() if s.key == overlay)
         layer = desktop.render_surface(overlay, surface.box)
@@ -184,7 +184,7 @@ def main(argv=None) -> int:
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--overlay", choices=("appmenu", "switcher", "quick",
-                                              "calendar", "settings"))
+                                              "calendar", "settings", "store"))
     parser.add_argument("--demo", action="store_true", help="демо-данные для скриншота")
     parser.add_argument("--theme", choices=("dark", "light"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("LDE_PREVIEW_PORT", 8088)),
@@ -376,7 +376,7 @@ def preview_main(argv=None) -> int:
                         help="показать демонстрационные окна (без Sway)")
     parser.add_argument("--no-demo", action="store_true")
     parser.add_argument("--overlay", choices=("appmenu", "switcher", "quick",
-                                              "calendar", "settings"))
+                                              "calendar", "settings", "store"))
     args = parser.parse_args(argv)
 
     from lde.backends.preview import serve

@@ -247,6 +247,7 @@ class Panel:
                 else:
                     # Батареи нет (обычный ПК) — индикатор не показываем.
                     pass
+            icon_slot("store", "store", "store.toggle", None)
             icon_slot("quick", "grid", "quick.toggle", None)
 
         if ctx.settings.get("panel", "show_clock"):
@@ -280,7 +281,7 @@ class Panel:
 
 def _overlay_for(action):
     return {"menu.toggle": "appmenu", "quick.toggle": "quick",
-            "calendar.toggle": "calendar"}.get(action)
+            "calendar.toggle": "calendar", "store.toggle": "store"}.get(action)
 
 
 def _traffic_width(height: float) -> float:

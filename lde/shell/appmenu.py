@@ -117,9 +117,17 @@ class AppMenu:
         visible_rows = max(1, int((bottom - top) // max(1, row_h)))
         apps = self._filtered_apps()
 
-        state.menu_rows = [{"kind": "app", "app": app} for app in apps]
-        count = len(apps)
-        if count == 0:
+        # «Магазин приложений» — всегда первая строка без поиска: это точка
+        # входа в установку программ, и она не должна теряться среди .desktop.
+        show_store = not state.menu_query and state.menu_category in ("", "Все")
+        offset = 1 if show_store else 0
+        rows = ([{"kind": "action", "action": "store.open"}] if show_store else []) \
+            + [{"kind": "app", "app": app} for app in apps]
+        state.menu_rows = rows
+        count = len(rows)
+        if show_store:
+            self._render_store_row(canvas, layer, x0, x1, top, row_h)
+        if count == offset:
             canvas.icon("search", (x0 + x1) / 2 - theme.px(18), top + theme.px(40),
                         theme.px(36), theme.color("text_faint"), 1.6)
             message = "Ничего не найдено"
@@ -140,7 +148,9 @@ class AppMenu:
 
         first = state.menu_scroll
         for row in range(first, min(count, first + visible_rows)):
-            app = apps[row]
+            if show_store and row == 0:
+                continue          # строка магазина уже нарисована отдельно
+            app = apps[row - offset]
             y = top + (row - first) * row_h
             box = (x0, y, x1, y + row_h - theme.px(6))
             selected = row == state.menu_index
@@ -173,6 +183,35 @@ class AppMenu:
             widgets.scrollbar(canvas, track, theme,
                               state.menu_scroll / max(1, count - visible_rows),
                               visible_rows / count, visible_rows / count)
+
+    def _render_store_row(self, canvas, layer, x0, x1, top, row_h):
+        """Первая строка меню: вход в магазин приложений."""
+        ctx = self.ctx
+        theme = ctx.theme
+        selected = ctx.state.menu_index == 0
+        hovered = _hover(ctx, "menu.row", 0)
+        box = (x0, top, x1, top + row_h - theme.px(6))
+        if selected or hovered:
+            canvas.rounded(box, theme.px(12),
+                           theme.with_alpha("accent", 46 if selected else 26))
+        if selected:
+            canvas.rounded((box[0], box[1] + theme.px(8), box[0] + 3,
+                            box[3] - theme.px(8)), 2, theme.color("accent"))
+        icon_box = theme.px(34)
+        cy = (box[1] + box[3]) / 2
+        canvas.rounded((box[0] + theme.px(14), cy - icon_box / 2,
+                        box[0] + theme.px(14) + icon_box, cy + icon_box / 2),
+                       theme.px(10), theme.with_alpha("accent", 40))
+        canvas.icon("store", box[0] + theme.px(14) + theme.px(7),
+                    cy - icon_box / 2 + theme.px(7), icon_box - theme.px(14),
+                    theme.color("accent"), 1.8)
+        text_x = box[0] + theme.px(14) + icon_box + theme.px(12)
+        canvas.text((text_x, box[1] + theme.px(10)), "Магазин приложений",
+                    theme.metric("font_ui"), theme.color("text"), bold=selected)
+        canvas.text((text_x, box[1] + theme.px(10) + theme.metric("font_ui") + theme.px(6)),
+                    "Установка программ: монтаж, звук, графика…",
+                    max(9, theme.metric("font_small") - 1), theme.color("text_faint"))
+        ctx.hit((x0, top, x1, top + row_h - theme.px(6)), "menu.row", 0, hits=layer)
 
     def _render_app_icon(self, canvas, app, x, cy):
         theme = self.ctx.theme

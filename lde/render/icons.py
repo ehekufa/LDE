@@ -62,6 +62,7 @@ _ICON_NAMES = (
     "keyboard",
     "calendar",
     "music",
+    "store",
 )
 
 
@@ -330,6 +331,12 @@ def _check(i: IconPainter):
     i.line([(5.4, 12.6), (10.0, 17.2), (18.6, 7.0)])
 
 
+def _store(i: IconPainter):
+    """Магазин: сумка с ручкой — узнаваемый знак «приложения»."""
+    i.rrect(5.0, 8.2, 19.0, 20.0, 2.6)
+    i.arc(12, 8.4, 3.6, 180, 360)
+
+
 def _grid(i: IconPainter):
     for x in (4, 13.2):
         for y in (4, 13.2):
@@ -450,6 +457,7 @@ _PAINTERS = {
     "keyboard": _keyboard,
     "calendar": _calendar,
     "music": _music,
+    "store": _store,
 }
 
 # Отображение категорий .desktop и имён иконочных тем на иконки LDE.
@@ -466,6 +474,8 @@ _ALIASES = {
     "accessories-text-editor": "text-editor",
     "image-viewer": "image",
     "media": "media",
+    "store": "store",
+    "c-os-app-center": "store",
     "multimedia": "media",
     "audio": "music",
     "settings": "settings",

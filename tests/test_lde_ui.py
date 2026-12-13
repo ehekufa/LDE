@@ -174,8 +174,12 @@ class AppMenuTests(LdeTestCase):
 
         desktop.actions.launch = lambda app_id: (launched.append(app_id)
                                                  or Result.success())
-        self.click_hit(desktop, "menu.row", 0)
-        self.assertEqual(len(launched), 1)
+        # Строка 0 — «Магазин приложений»: первая программа списка идёт следом,
+        # поэтому кликаем по строке 1, а не по фиксированному «первому» id.
+        first_app = next(row for row in desktop.state.menu_rows
+                         if row.get("kind") == "app")["app"]
+        self.click_hit(desktop, "menu.row", 1)
+        self.assertEqual(launched, [first_app.app_id])
 
     def test_run_mode_executes_command(self):
         desktop = self.desktop()

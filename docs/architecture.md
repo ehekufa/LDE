@@ -9,6 +9,30 @@ LDE заменяет в ней `waybar`, `wofi` и стандартное офо
 
 KDE Plasma, Qt, GTK, Electron, D-Bus-службы и системные демоны не используются.
 
+## Магазин приложений
+
+Экран `store` — витрина над штатным пакетным менеджером Alpine. Своих
+загрузчиков и реестров нет:
+
+```
+store_panel.py (UI)  ──►  PackageStore (system/store.py)  ──►  apk
+      каталог,             очередь из одного потока,           add / del
+      поиск, статусы       doas/sudo, коды возврата
+```
+
+* каталог — статический кортеж `CATALOG` в коде: имя пакета Alpine, раздел,
+  установленный размер с `pkgs.alpinelinux.org` (branch v3.25, x86_64,
+  дата снятия в `CATALOG_SNAPSHOT`), короткая заметка о зависимостях;
+* установка идёт через `apk add --no-interactive` с префиксом прав
+  (`doas`/`sudo`, либо без префикса под root); один фоновый поток, потому что
+  apk блокирует базу и не терпит параллельных запусков;
+* интерфейс не ждёт установку: строка статуса читает `StoreEntry` из
+  состояния панели, а прогресс неопределённый — apk не отдаёт проценты,
+  и LDE их не выдумывает;
+* если `apk` не найден (не Alpine) или нет прав, кнопка честно называется
+  «Недоступно» и объясняет причину тостом; ничего не устанавливается.
+  Состояние `FAILED` хранит строку `ERROR: …` из stderr apk.
+
 ## Слои
 
 ```
@@ -16,11 +40,12 @@ KDE Plasma, Qt, GTK, Electron, D-Bus-службы и системные демо
 │  lde-shell (один процесс Python 3)                            │
 │                                                              │
 │  ui/  panel · appmenu · switcher · quicksettings              │
-│       calendar · settings · toast                            │
+│       calendar · settings · store · toast                    │
 │  render/  canvas (Pillow) · fonts · icons · widgets           │
 │  theme.py  «Aurora»: токены цвета, радиусов, типографики       │
 │  config.py  ~/.config/lde/settings.json + живое применение     │
 │  system/  sway_ipc · apps (.desktop) · sysinfo · actions      │
+│           store (каталог + apk в фоновом потоке)             │
 ├──────────────────────────────────────────────────────────────┤
 │  backends/                                                   │
 │    wayland/  wl_shm + wlr-layer-shell + wl_seat (pywayland)   │

@@ -62,6 +62,7 @@ COMMANDS = (
     "calendar.toggle",
     "settings.open",
     "settings.close",
+    "store.toggle",
     "theme.cycle",
     "screenshot",
     "volume.up",

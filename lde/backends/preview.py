@@ -305,6 +305,10 @@ class PreviewServer:
             self.desktop.ctx.dispatch("settings.scroll", step)
             self._bump()
             return True
+        if state.overlay == "store":
+            self.desktop.ctx.dispatch("store.scroll", step)
+            self._bump()
+            return True
         return False
 
     def key(self, name, text=""):

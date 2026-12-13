@@ -1,20 +1,24 @@
 """Быстрые настройки LDE.
 
-Громкость, яркость, тема, обои, переход в полные настройки и питание.
-Недоступные функции показаны серым с пояснением — без «мёртвых» кнопок.
+Громкость, яркость, тема, обои, часы с текущим поясом (клик открывает
+выбор пояса), переход в полные настройки и питание. Недоступные функции
+показаны серым с пояснением — без «мёртвых» кнопок.
 """
 
 from __future__ import annotations
 
+import datetime as _dt
+
 from lde.render import icons, widgets
 from lde.render.canvas import Canvas
 from lde.shell import wallpaper
+from lde.system import timezones as tz_mod
 from lde.theme import ACCENTS, WALLPAPERS
 
 # Вертикальный ритм панели в логических пикселях. GAPS — «воздух» между
 # блоками (его можно сжать), FIXED — сами элементы (ползунки, переключатель,
 # кнопки: их высота задаётся содержимым и не сжимается).
-_GAPS = (58, 4, 40, 38, 66, 12)
+_GAPS = (58, 4, 40, 38, 40, 66, 12)
 _FIXED = (56, 56, 34, 36)
 # Высота ползунка, под которым показано пояснение «почему недоступно».
 _SLIDER_DETAIL_EXTRA = 14
@@ -33,7 +37,8 @@ class QuickSettings:
         margin = theme.metric("panel_height") + 8
         # Высота = сумма блоков в логических пикселях × масштаб. Если экран
         # ниже, карточка всё равно влезает: интервалы сжимаются (см. render).
-        h = theme.px(16) * 2 + theme.px(_BLOCKS_TOTAL)
+        # +14 — место под строку «Sway не подключён» внизу карточки.
+        h = theme.px(16) * 2 + theme.px(_BLOCKS_TOTAL) + theme.px(16)
         x1 = width - 12
         x0 = x1 - w
         if self.ctx.settings.get("panel", "position") == "top":
@@ -107,6 +112,10 @@ class QuickSettings:
                                   else "нет подсветки в /sys/class/backlight")
 
         # --- переключатели ---
+        # --- часы и часовой пояс -------------------------------------------
+        top = self._render_clock_block(canvas, layer, x0 + pad, x1 - pad, top,
+                                       T, P)
+
         top += P(4)
         dark = ctx.settings.get("theme", "mode") == "dark"
         row = (x0 + pad, top, x1 - pad, top + P(34))
@@ -172,6 +181,34 @@ class QuickSettings:
                         "Sway не подключён: команды окон недоступны",
                         max(9, T("font_small") - 1), theme.color("warn"),
                         anchor="mm")
+
+    # --- часы и часовой пояс ---------------------------------------------
+    def _render_clock_block(self, canvas, layer, x0, x1, top, T, P):
+        """Строка «время · пояс»: показывает факт и ведёт к выбору пояса."""
+        ctx = self.ctx
+        theme = ctx.theme
+        state = ctx.state
+        zone = ctx.settings.get("behavior", "timezone") or "UTC"
+        local = tz_mod.zone_time(zone, state.now.astimezone(_dt.timezone.utc))
+        clock = local.strftime("%H:%M") if local else "--:--"
+        offset = tz_mod.utc_offset_text(zone)
+        abbr = tz_mod.abbreviation(zone)
+        if abbr and (abbr[0] in "+-" or abbr.isdigit()
+                     or abbr.startswith(("UTC", "GMT"))):
+            abbr = ""      # «UTC · UTC+00 · UTC» — это не три разных факта
+        row = (x0, top, x1, top + P(34))
+        hovered = ctx.state.hover == "timezone.open:None"
+        if hovered:
+            canvas.rounded(row, P(10), theme.with_alpha("text", 14))
+        canvas.icon("globe", x0 + P(2), top + P(8), P(18),
+                    theme.color("accent"), 1.8)
+        canvas.text((x0 + P(28), (row[1] + row[3]) / 2), clock, T("font_title"),
+                    theme.color("text"), bold=True, anchor="lm")
+        meta = f"{zone} · {offset}" + (f" · {abbr}" if abbr else "")
+        canvas.text((x1, (row[1] + row[3]) / 2), meta, T("font_small"),
+                    theme.color("text_dim"), anchor="rm")
+        ctx.hit(row, "timezone.open", None, hits=layer)
+        return top + P(40)
 
     # --- ползунок с подписью --------------------------------------------
     def _render_slider(self, canvas, layer, x0, x1, top, label, target, value, available, detail=None):

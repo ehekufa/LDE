@@ -38,7 +38,7 @@ class App:
         self.hidden = False
         self.no_display = False
 
-    def launch(self) -> bool:
+    def launch(self, env: dict | None = None) -> bool:
         argv = launch_argv(self.exec_line)
         if not argv:
             return False
@@ -48,7 +48,7 @@ class App:
                 argv = [terminal, "-e"] + argv
             else:
                 proc.log("terminal emulator missing; starting app without terminal")
-        return proc.spawn(argv)
+        return proc.spawn(argv, env=env)
 
     def search_text(self) -> str:
         return " ".join(

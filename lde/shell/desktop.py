@@ -19,6 +19,7 @@ from lde.shell.panel import Panel
 from lde.shell.quicksettings import QuickSettings
 from lde.shell.settings_panel import SettingsPanel
 from lde.shell.store_panel import StorePanel
+from lde.shell.timezone_panel import TimezonePanel
 from lde.shell.state import State
 from lde.shell.switcher import WindowSwitcher
 from lde.shell.toast import Toast
@@ -63,6 +64,7 @@ class Desktop:
             "calendar": CalendarPanel(self.ctx),
             "settings": SettingsPanel(self.ctx),
             "store": StorePanel(self.ctx),
+            "timezone": TimezonePanel(self.ctx),
             "toast": Toast(self.ctx),
         }
         self.overlay_provider = overlay_provider  # callable() -> "switcher"|None
@@ -229,11 +231,18 @@ class Desktop:
             if self.state.menu_index != hit.data:
                 self.state.menu_index = hit.data
                 changed = True
+        # Наведение на карту поясов подсвечивает страну под курсором.
+        if hit is not None and hit.action == "timezone.map":
+            if self.ctx.dispatch("timezone.hover", hit.data):
+                changed = True
         if self.ctx.drag:
             self.ctx.drag = None if not self.ctx.drag else self.ctx.drag
         return changed or bool(self.ctx.drag)
 
     def pointer_press(self, x, y, button=0):
+        # Клик без предварительного движения мыши тоже должен знать координату:
+        # карта поясов переводит точку нажатия в страну.
+        self.state.pointer = (x, y)
         self._current_hits = self._all_hits()
         previous_layer = self.ctx.hits
         self.ctx.hits = _HitList(self._current_hits)

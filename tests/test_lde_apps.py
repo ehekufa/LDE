@@ -108,7 +108,7 @@ class AppIndexTests(LdeTestCase):
         app = App("demo", "Demo", exec_line="demo --flag")
         with mock.patch("lde.system.proc.spawn", return_value=True) as spawn:
             self.assertTrue(app.launch())
-            spawn.assert_called_once_with(["demo", "--flag"])
+            spawn.assert_called_once_with(["demo", "--flag"], env=None)
 
     def test_launch_missing_binary(self):
         app = App("missing", "Missing", exec_line="definitely-not-installed-xyz")

@@ -35,9 +35,14 @@ for sub in render shell system backends; do
         install -m 0644 "$file" "$DESTDIR$LIBDIR/lde/$sub/"
     done
 done
+# Справочники данных: зоны tzdata и упрощённые границы стран для карты.
+install -d "$DESTDIR$LIBDIR/lde/data"
+for file in "$ROOT"/lde/data/*.json; do
+    install -m 0644 "$file" "$DESTDIR$LIBDIR/lde/data/"
+done
 
 say "Устанавливаю команды в $DESTDIR$BINDIR"
-for command in lde-shell lde-preview lde-settings; do
+for command in lde-shell lde-preview lde-settings lde-timezone; do
     install -m 0755 "$ROOT/bin/$command" "$DESTDIR$BINDIR/$command"
 done
 
@@ -48,7 +53,7 @@ else
     # В установленной системе launcher ищет /usr/lib/lde; при нестандартном
     # PREFIX пропишем фактический путь в переменную окружения обёртки.
     if [ "$LIBDIR" != "/usr/lib/lde" ]; then
-        for command in lde-shell lde-preview lde-settings; do
+        for command in lde-shell lde-preview lde-settings lde-timezone; do
             python3 - "$DESTDIR$BINDIR/$command" "$LIBDIR" <<'PY'
 import pathlib, sys
 path = pathlib.Path(sys.argv[1])

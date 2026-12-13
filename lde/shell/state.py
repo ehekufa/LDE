@@ -49,6 +49,14 @@ class State:
         self.settings_section = "theme"
         self.settings_scroll = 0
 
+        # Часовые пояса: поиск, группа стран, прокрутка, выбранный континент.
+        self.timezone_query = ""
+        self.timezone_group = "Европа"
+        self.timezone_country = None      # подсвеченная страна на карте
+        self.timezone_hover_country = None
+        self.timezone_scroll = 0
+        self.timezone_rows: list = []     # [(zone_str, y0, y1), …]
+
         # Магазин приложений: запрос, категория, прокрутка, строки кадра.
         from lde.system.store import PackageStore
 
@@ -122,6 +130,11 @@ class State:
             self.store.refresh_installed()
             self.store_scroll = 0
             self.store_rows = self.store.search(self.store_query, self.store_category)
+        elif name == "timezone":
+            self.timezone_query = ""
+            self.timezone_hover_country = None
+            self.timezone_scroll = 0
+            self.timezone_rows = []
         elif name == "appmenu":
             self.menu_query = ""
             self.menu_mode = "apps"

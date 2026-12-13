@@ -77,7 +77,11 @@ class SettingsTests(unittest.TestCase):
 
     def test_defaults_when_missing(self):
         settings = Settings(self.path)
-        self.assertEqual(settings.data, jsonable_defaults())
+        # Отличие от чистых значений по умолчанию ровно одно и намеренное:
+        # при первом запуске пояс берётся у системы, а не подставляется «UTC».
+        defaults = jsonable_defaults()
+        defaults["behavior"]["timezone"] = settings.data["behavior"]["timezone"]
+        self.assertEqual(settings.data, defaults)
         self.assertFalse(self.path.exists(), "чтение не должно создавать файл")
 
     def test_set_persists_and_notifies(self):

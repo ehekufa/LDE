@@ -30,7 +30,7 @@ test-fast:
 lint:
 	$(PYTHON) -m py_compile \
 		lde/*.py lde/render/*.py lde/shell/*.py lde/system/*.py lde/backends/*.py
-	sh -n bin/lde-shell bin/lde-preview bin/lde-settings install.sh
+	sh -n bin/lde-shell bin/lde-preview bin/lde-settings bin/lde-timezone install.sh
 	$(PYTHON) tools/check_interface.py
 
 render:

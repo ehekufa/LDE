@@ -85,6 +85,7 @@ _BASE_METRICS = {
     "settings_height": 560,
     "quick_width": 340,
     "store_width": 720,
+    "timezone_width": 940,
     "calendar_width": 360,
     "switcher_width": 560,
 }

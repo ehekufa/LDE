@@ -178,6 +178,115 @@ class Context:
             self.state.open_overlay("store")
         return True
 
+    def _do_timezone_toggle(self, data=None):
+        if self.state.overlay == "timezone":
+            self.state.close_overlay()
+        else:
+            self._focus_current_zone()
+            self.state.open_overlay("timezone")
+            self.actions.refresh_readings()
+        return True
+
+    def _focus_current_zone(self) -> None:
+        """Подсветка страны текущего пояса — чтобы карта и список совпадали."""
+        from lde.system.timezones import ZoneIndex
+
+        zone = self.settings.get("behavior", "timezone")
+        entry = ZoneIndex().get(zone)
+        if entry is None:
+            return
+        self.state.timezone_country = entry.cc
+        self.state.timezone_group = entry.region
+        self.state.timezone_hover_country = None
+        names = [item.zone for item in ZoneIndex().by_country(entry.cc)]
+        self.state.timezone_scroll = names.index(zone) if zone in names else 0
+
+    def _do_timezone_open(self, data=None):
+        self._focus_current_zone()
+        self.state.open_overlay("timezone")
+        return True
+
+    def _do_timezone_close(self, data=None):
+        self.state.close_overlay()
+        return True
+
+    def _do_timezone_map(self, data=None):
+        """Клик по карте: точка → страна → её зоны в списке."""
+        from lde.render import map as map_render
+        from lde.system.timezones import ZoneIndex
+
+        box = data if isinstance(data, (tuple, list)) and len(data) == 4 else None
+        if box is None:
+            return False
+        x, y = self.state.pointer
+        lon, lat = map_render.unproject(x, y, box)
+        index = ZoneIndex()
+        country = index.country_at(lon, lat)
+        if not country:
+            self.state.toast("Здесь нет страны — выберите точку на суше", 3.0)
+            return False
+        self.state.timezone_country = country
+        self.state.timezone_query = ""
+        zones = index.by_country(country)
+        # Если пояс LDE в этой стране — список сразу прокручен к нему.
+        current = self.settings.get("behavior", "timezone")
+        names = [zone.zone for zone in zones]
+        self.state.timezone_scroll = names.index(current) if current in names else 0
+        from lde.system.timezones import human_country
+
+        self.state.toast(f"{human_country(country)}: зон — {len(zones)}", 2.5)
+        return True
+
+    def _do_timezone_hover(self, data=None):
+        """Наведение на карту подсвечивает страну — без клика."""
+        from lde.render import map as map_render
+        from lde.system.timezones import ZoneIndex
+
+        box = data if isinstance(data, (tuple, list)) and len(data) == 4 else None
+        if box is None:
+            return False
+        x, y = self.state.pointer
+        lon, lat = map_render.unproject(x, y, box)
+        country = ZoneIndex().country_at(lon, lat)
+        changed = country != self.state.timezone_hover_country
+        self.state.timezone_hover_country = country
+        return changed
+
+    def _do_timezone_pick(self, zone):
+        """Выбор зоны в списке: сохраняется сразу, система — по кнопке."""
+        from lde.system import timezones as tz_mod
+
+        if not tz_mod.validate_zone(zone):
+            self.state.toast(f"Неизвестный пояс: {zone}", 4.0)
+            return False
+        self.settings.set("behavior", "timezone", zone)
+        self.settings.set("behavior", "timezone_applied", False)
+        self.settings.set("behavior", "first_run", False)
+        entry = tz_mod.ZoneIndex().get(zone)
+        if entry:
+            self.state.timezone_country = entry.cc
+        local = tz_mod.zone_time(zone)
+        clock = local.strftime("%H:%M") if local else "—"
+        self.state.toast(f"{zone}: {clock}, {tz_mod.utc_offset_text(zone)}", 3.0)
+        return True
+
+    def _do_timezone_apply(self, data=None):
+        zone = self.settings.get("behavior", "timezone")
+        return self._report(self.actions.apply_timezone(zone))
+
+    def _do_timezone_apply_blocked(self, reason):
+        self.state.toast(f"Применение ко всей системе: {reason}", 5.0)
+        return False
+
+    def _do_timezone_done(self, data=None):
+        self.settings.set("behavior", "first_run", False)
+        self.state.close_overlay()
+        return True
+
+    def _do_timezone_scroll(self, delta):
+        self.state.timezone_scroll = max(0, self.state.timezone_scroll + int(delta))
+        return True
+
     def _do_store_open(self, data=None):
         self.state.open_overlay("store")
         return True
@@ -219,7 +328,8 @@ class Context:
         return True
 
     def _do_store_launch(self, app_id):
-        ok, message = self.state.store.launch(app_id)
+        ok, message = self.state.store.launch(
+            app_id, env=self.actions.launch_env())
         if not ok:
             self.state.toast(message, 4.5)
             return False
@@ -474,6 +584,8 @@ class Context:
             return self._menu_key(name, text)
         if state.overlay == "store":
             return self._store_key(name, text)
+        if state.overlay == "timezone":
+            return self._timezone_key(name, text)
         if state.overlay in ("quick", "calendar", "settings"):
             if name == "TAB":
                 self._cycle_settings_section(1)
@@ -515,6 +627,32 @@ class Context:
         if text:
             state.store_query += text
             state.store_scroll = 0
+            return True
+        return False
+
+    def _timezone_key(self, name: str, text: str) -> bool:
+        """Поиск пояса с клавиатуры + стрелки для прокрутки списка."""
+        state = self.state
+        if name == "UP":
+            state.timezone_scroll = max(0, state.timezone_scroll - 1)
+            return True
+        if name == "DOWN":
+            state.timezone_scroll += 1
+            return True
+        if name == "BACKSPACE":
+            state.timezone_query = state.timezone_query[:-1]
+            state.timezone_scroll = 0
+            return True
+        if name == "ENTER":
+            rows = state.timezone_rows
+            if not rows:
+                return False
+            index = min(state.timezone_scroll, len(rows) - 1)
+            return self._do_timezone_pick(rows[max(0, index)])
+        if text:
+            state.timezone_query += text
+            state.timezone_country = None
+            state.timezone_scroll = 0
             return True
         return False
 

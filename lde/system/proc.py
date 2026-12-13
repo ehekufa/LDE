@@ -41,8 +41,11 @@ def run(argv, timeout: float = 5.0, env: dict | None = None):
         return 126, "", f"{argv[0]}: {error}"
 
 
-def spawn(argv, detached: bool = True) -> bool:
-    """Запускает процесс-приложение. Не ждёт завершения."""
+def spawn(argv, detached: bool = True, env: dict | None = None) -> bool:
+    """Запускает процесс-приложение. Не ждёт завершения.
+
+    ``env`` — полное окружение процесса; None означает «как у оболочки».
+    """
     if not argv:
         return False
     executable = shutil.which(argv[0]) if not os.path.isabs(argv[0]) else argv[0]
@@ -57,6 +60,7 @@ def spawn(argv, detached: bool = True) -> bool:
             stderr=subprocess.DEVNULL if detached else None,
             start_new_session=detached,
             close_fds=True,
+            env=env,
         )
         return True
     except OSError as error:

@@ -156,7 +156,14 @@ class AppMenuTests(LdeTestCase):
         desktop.key("DOWN")
         desktop.render_frame()
         self.assertEqual(desktop.state.menu_index, 1)
-        target = desktop.state.menu_rows[1]["app"]
+        # Строка 0 — магазин, строка 1 — часовой пояс, дальше приложения.
+        index = next(i for i, row in enumerate(desktop.state.menu_rows)
+                     if row.get("kind") == "app")
+        for _ in range(index - 1):
+            desktop.key("DOWN")
+        desktop.render_frame()
+        self.assertEqual(desktop.state.menu_index, index)
+        target = desktop.state.menu_rows[index]["app"]
         launched = []
         desktop.actions.launch = lambda app_id: (
             launched.append(app_id) or __import__("lde.system.actions", fromlist=["Result"]).Result.success()
@@ -174,11 +181,12 @@ class AppMenuTests(LdeTestCase):
 
         desktop.actions.launch = lambda app_id: (launched.append(app_id)
                                                  or Result.success())
-        # Строка 0 — «Магазин приложений»: первая программа списка идёт следом,
-        # поэтому кликаем по строке 1, а не по фиксированному «первому» id.
-        first_app = next(row for row in desktop.state.menu_rows
-                         if row.get("kind") == "app")["app"]
-        self.click_hit(desktop, "menu.row", 1)
+        # Строки 0 и 1 — «Магазин приложений» и «Часовой пояс», первая
+        # программа списка идёт следом, поэтому номер строки вычисляем.
+        index = next(i for i, row in enumerate(desktop.state.menu_rows)
+                     if row.get("kind") == "app")
+        first_app = desktop.state.menu_rows[index]["app"]
+        self.click_hit(desktop, "menu.row", index)
         self.assertEqual(launched, [first_app.app_id])
 
     def test_run_mode_executes_command(self):

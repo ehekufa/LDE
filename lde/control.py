@@ -63,6 +63,8 @@ COMMANDS = (
     "settings.open",
     "settings.close",
     "store.toggle",
+    "timezone.toggle",
+    "timezone.apply",
     "theme.cycle",
     "screenshot",
     "volume.up",

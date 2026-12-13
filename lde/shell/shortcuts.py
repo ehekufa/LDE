@@ -22,6 +22,7 @@ SHORTCUTS = (
     ("Mod4+Shift+c", "calendar.toggle", "Календарь"),
     ("Mod4+Shift+s", "settings.open", "Настройки LDE"),
     ("Mod4+Shift+a", "store.toggle", "Магазин приложений"),
+    ("Mod4+Shift+t", "timezone.toggle", "Часовой пояс"),
     ("Print", "screenshot", "Снимок экрана (grim)"),
     ("XF86AudioRaiseVolume", "volume.up", "Громче"),
     ("XF86AudioLowerVolume", "volume.down", "Тише"),

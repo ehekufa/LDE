@@ -25,6 +25,9 @@ DEFAULTS = {
         "show_seconds": False,
     },
     "behavior": {
+        "timezone": "UTC",
+        "timezone_applied": False,
+        "first_run": True,
         "autohide_menu": True,
         "super_opens_menu": True,
         "workspace_count": 4,
@@ -78,6 +81,11 @@ def _validate(settings: dict) -> dict:
         panel["position"] = DEFAULTS["panel"]["position"]
     behavior = settings["behavior"]
     behavior["workspace_count"] = max(1, min(8, int(behavior["workspace_count"])))
+    # Пояс проверяется по tzdata: битая строка не должна ломать оболочку.
+    from .system.timezones import system_timezone, validate_zone
+
+    if not validate_zone(str(behavior.get("timezone", ""))):
+        behavior["timezone"] = system_timezone()[0] if validate_zone(system_timezone()[0]) else "UTC"
     return settings
 
 
@@ -120,6 +128,7 @@ class Settings:
     # --- диск -----------------------------------------------------------
     def load(self) -> None:
         data = {}
+        first_run = not self.path.exists()
         try:
             with open(self.path, encoding="utf-8") as handle:
                 loaded = json.load(handle)
@@ -131,6 +140,14 @@ class Settings:
             # Повреждённый файл не должен мешать запуску оболочки.
             print(f"lde: ignoring unreadable settings ({error})", file=__import__("sys").stderr)
         self.data = _validate(_merge(jsonable_defaults(), data))
+        if first_run:
+            # Первый запуск: пояс берём из системы, а не из «UTC» — иначе часы
+            # LDE показывали бы чужое время до первого выбора.
+            from .system.timezones import system_timezone, validate_zone
+
+            zone = system_timezone()[0]
+            if zone and validate_zone(zone):
+                self.data["behavior"]["timezone"] = zone
 
     def save(self) -> None:
         try:

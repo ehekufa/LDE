@@ -10,6 +10,7 @@ from lde.render import icons, widgets
 from lde.render.canvas import Canvas
 from lde.shell import wallpaper
 from lde.system import sysinfo
+from lde.system import timezones as tz_mod
 from lde.theme import ACCENTS, WALLPAPERS
 
 SECTIONS = (
@@ -157,7 +158,7 @@ class SettingsPanel:
             return 4 * (P(24) + P(26)) + 3 * P(60) + 2 * P(50) + P(160)
         if section == "behavior":
             return P(26) + P(68) + P(26) + 2 * P(60) + P(24) + 6 * P(26) + P(40)
-        return P(26) + 6 * P(44) + P(26) + P(60) + P(26) + P(68) + P(40)
+        return P(26) + 7 * P(44) + P(52) + P(26) + P(60) + P(26) + P(68) + P(40)
 
     # --- Оформление ------------------------------------------------------
     def _render_theme(self, canvas, layer, x0, top, x1, bottom):
@@ -392,6 +393,12 @@ class SettingsPanel:
                        f" ({memory.get('percent', 0)}%)" if memory else "—"),
             ("Время работы", sysinfo.uptime()),
         )
+        zone = ctx.settings.get("behavior", "timezone")
+        local = tz_mod.zone_time(zone)
+        rows = rows + (
+            ("Часовой пояс", f"{zone} · {tz_mod.utc_offset_text(zone)}"
+             + (f" · {local.strftime('%H:%M')}" if local else "")),
+        )
         for label, value in rows:
             row = (x0, y, x1, y + P(38))
             canvas.rounded(row, P(10), theme.color("surface_raised"))
@@ -400,6 +407,18 @@ class SettingsPanel:
             canvas.ellipsized((x1 - P(14), (row[1] + row[3]) / 2), value, size,
                               theme.color("text"), (x1 - x0) // 2, anchor="rm")
             y += P(44)
+
+        # Полный выбор пояса — отдельной кнопкой: карта мира и все зоны tzdata.
+        box = (x0, y, x1, y + P(40))
+        hovered = ctx.state.hover == "timezone.open:None"
+        canvas.rounded(box, P(11), theme.with_alpha("accent", 26 if not hovered else 40))
+        canvas.icon("globe", box[0] + P(12), (box[1] + box[3]) / 2 - P(9), P(18),
+                    theme.color("accent"), 1.8)
+        canvas.text((box[0] + P(40), (box[1] + box[3]) / 2),
+                    "Выбрать часовой пояс на карте мира…", size,
+                    theme.color("accent"), anchor="lm")
+        ctx.hit(box, "timezone.open", None, hits=layer)
+        y += P(52)
 
         if memory:
             widgets.section_label(canvas, (x0, y + P(4)), theme, "Использование памяти")

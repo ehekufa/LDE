@@ -42,6 +42,7 @@ def main(argv=None) -> int:
         ("quick", "quick"),
         ("calendar", "calendar"),
         ("store", "store"),
+        ("timezone", "timezone"),
         ("settings-theme", "settings"),
         ("switcher", "switcher"),
     )
@@ -57,7 +58,10 @@ def main(argv=None) -> int:
             desktop.state.overlay = overlay
             desktop.state.settings_section = "theme"
             canvas = desktop.render_frame()
-            if overlay in ("switcher", "settings", "store"):
+            if overlay == "timezone":
+                # На карте — текущий пояс по умолчанию: видно подсветку страны.
+                pass
+            if overlay in ("switcher", "settings", "store", "timezone"):
                 surface = next(s for s in desktop.surfaces() if s.key == overlay)
                 layer = desktop.render_surface(overlay, surface.box)
                 canvas.paste(layer.image, (int(surface.box[0]), int(surface.box[1])))

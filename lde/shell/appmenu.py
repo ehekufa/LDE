@@ -122,11 +122,16 @@ class AppMenu:
         show_store = not state.menu_query and state.menu_category in ("", "Все")
         offset = 1 if show_store else 0
         rows = ([{"kind": "action", "action": "store.open"}] if show_store else []) \
+            + ([{"kind": "action", "action": "timezone.open"}] if show_store else []) \
             + [{"kind": "app", "app": app} for app in apps]
         state.menu_rows = rows
         count = len(rows)
+        offset = 2 if show_store else 0
         if show_store:
             self._render_store_row(canvas, layer, x0, x1, top, row_h)
+            current = ctx.settings.get("behavior", "timezone")
+            self._render_timezone_row(canvas, layer, x0, x1,
+                                      top + row_h, row_h, current)
         if count == offset:
             canvas.icon("search", (x0 + x1) / 2 - theme.px(18), top + theme.px(40),
                         theme.px(36), theme.color("text_faint"), 1.6)
@@ -150,6 +155,8 @@ class AppMenu:
         for row in range(first, min(count, first + visible_rows)):
             if show_store and row == 0:
                 continue          # строка магазина уже нарисована отдельно
+            if show_store and row == 1:
+                continue          # строка часового пояса тоже
             app = apps[row - offset]
             y = top + (row - first) * row_h
             box = (x0, y, x1, y + row_h - theme.px(6))
@@ -212,6 +219,43 @@ class AppMenu:
                     "Установка программ: монтаж, звук, графика…",
                     max(9, theme.metric("font_small") - 1), theme.color("text_faint"))
         ctx.hit((x0, top, x1, top + row_h - theme.px(6)), "menu.row", 0, hits=layer)
+
+    def _render_timezone_row(self, canvas, layer, x0, x1, top, row_h, zone):
+        """Вторая строка меню: пояс одним взглядом, клик открывает выбор."""
+        from lde.system import timezones as tz
+
+        ctx = self.ctx
+        theme = ctx.theme
+        selected = ctx.state.menu_index == 1
+        hovered = _hover(ctx, "menu.row", 1)
+        box = (x0, top, x1, top + row_h - theme.px(6))
+        if selected or hovered:
+            canvas.rounded(box, theme.px(12),
+                           theme.with_alpha("accent", 46 if selected else 26))
+        if selected:
+            canvas.rounded((box[0], box[1] + theme.px(8), box[0] + 3,
+                            box[3] - theme.px(8)), 2, theme.color("accent"))
+        icon_box = theme.px(34)
+        cy = (box[1] + box[3]) / 2
+        canvas.rounded((box[0] + theme.px(14), cy - icon_box / 2,
+                        box[0] + theme.px(14) + icon_box, cy + icon_box / 2),
+                       theme.px(10), theme.with_alpha("accent", 40))
+        canvas.icon("globe", box[0] + theme.px(14) + theme.px(7),
+                    cy - icon_box / 2 + theme.px(7), icon_box - theme.px(14),
+                    theme.color("accent"), 1.8)
+        text_x = box[0] + theme.px(14) + icon_box + theme.px(12)
+        canvas.text((text_x, box[1] + theme.px(10)), "Часовой пояс",
+                    theme.metric("font_ui"), theme.color("text"), bold=selected)
+        local = tz.zone_time(zone)
+        meta = f"{zone} · {tz.utc_offset_text(zone)}"
+        if local is not None:
+            meta = f"{local.strftime('%H:%M')} · {meta}"
+        canvas.ellipsized((text_x, box[1] + theme.px(10)
+                           + theme.metric("font_ui") + theme.px(6)), meta,
+                          max(9, theme.metric("font_small") - 1),
+                          theme.color("text_faint"), x1 - text_x - theme.px(14))
+        ctx.hit((x0, top, x1, top + row_h - theme.px(6)), "menu.row", 1,
+                hits=layer)
 
     def _render_app_icon(self, canvas, app, x, cy):
         theme = self.ctx.theme

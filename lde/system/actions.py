@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import proc, sysinfo
+from .timezones import (can_apply_system_timezone, process_env,
+                        set_system_timezone, validate_zone)
 from .sway_ipc import SwayError
 
 
@@ -119,11 +121,40 @@ class Actions:
         return Result.failure("Нет других окон")
 
     # --- приложения -----------------------------------------------------
+    # --- часовой пояс ---------------------------------------------------
+    def launch_env(self) -> dict | None:
+        """Окружение для запускаемых программ: TZ выбранного в LDE пояса.
+
+        Пока пояс не выбран или совпадает с системным, окружение не трогаем:
+        приложение должно видеть настоящий пояс системы.
+        """
+        zone = self.settings.get("behavior", "timezone")
+        if not zone or not validate_zone(zone):
+            return None
+        return process_env(zone)
+
+    def apply_timezone(self, zone: str) -> Result:
+        """Сохраняет пояс в LDE и, если есть права, применяет ко всей системе."""
+        zone = (zone or "").strip()
+        if not validate_zone(zone):
+            return Result.failure(f"Неизвестный часовой пояс: {zone}")
+        self.settings.set("behavior", "timezone", zone)
+        available, reason = can_apply_system_timezone()
+        if not available:
+            self.settings.set("behavior", "timezone_applied", False)
+            return Result.failure(
+                f"Пояс {zone} сохранён для LDE. {reason}")
+        ok, message = set_system_timezone(zone)
+        self.settings.set("behavior", "timezone_applied", bool(ok))
+        if not ok:
+            return Result.failure(f"Пояс сохранён для LDE, но не для системы: {message}")
+        return Result.success(f"Часовой пояс {zone}: {message}")
+
     def launch(self, app_id: str) -> Result:
         app = self.apps.get(app_id)
         if app is None:
             return Result.failure(f"Приложение {app_id} не найдено")
-        if app.launch():
+        if app.launch(env=self.launch_env()):
             return Result.success(f"Запуск: {app.name}")
         return Result.failure(f"Не удалось запустить {app.name}")
 
@@ -132,7 +163,7 @@ class Actions:
         if not command:
             return Result.failure("Пустая команда")
         argv = command.split()
-        if proc.spawn(argv):
+        if proc.spawn(argv, env=self.launch_env()):
             return Result.success(f"Запуск: {argv[0]}")
         return Result.failure(f"Команда не найдена: {argv[0]}")
 

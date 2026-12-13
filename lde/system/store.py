@@ -321,7 +321,7 @@ class PackageStore:
             entry.updated = time.time()
 
     # --- запуск --------------------------------------------------------
-    def launch(self, app_id: str) -> tuple[bool, str]:
+    def launch(self, app_id: str, env: dict | None = None) -> tuple[bool, str]:
         """Запускает установленное приложение (или открывает меню)."""
         item = CATALOG_BY_ID.get(app_id)
         if item is None:
@@ -330,7 +330,7 @@ class PackageStore:
             return False, "сначала установите приложение"
         if not item.command:
             return False, f"у {item.name} несколько программ — запустите из меню"
-        if proc.spawn([item.command]):
+        if proc.spawn([item.command], env=env):
             return True, f"Запускаю {item.name}"
         return False, f"{item.command} не найден в PATH"
 

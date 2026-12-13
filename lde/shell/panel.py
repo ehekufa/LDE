@@ -1,0 +1,271 @@
+"""Панель LDE — верхняя (или нижняя) полоса оболочки.
+
+Слева: логотип-меню и задачи открытых окон. В центре: индикаторы рабочих
+столов. Справа: сеть, звук, батарея, быстрые настройки и часы с календарём.
+"""
+
+from __future__ import annotations
+
+from lde.render import icons, widgets
+from lde.render.canvas import Canvas
+from lde.render import fonts
+
+
+class Panel:
+    KEY = "panel"
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def rect(self, width, height):
+        """Геометрия панели в координатах экрана."""
+        theme = self.ctx.theme
+        h = theme.metric("panel_height")
+        position = self.ctx.settings.get("panel", "position")
+        top = 0 if position == "top" else height - h
+        return (0, top, width, top + h)
+
+    def render(self, canvas: Canvas, box, hits=None) -> None:
+        ctx = self.ctx
+        theme = ctx.theme
+        state = ctx.state
+        x0, y0, x1, y1 = [int(v) for v in box]
+        w = x1 - x0
+        h = y1 - y0
+        cy = (y0 + y1) / 2
+
+        # Подложка: сплошная поверхность + тонкая линия по краю + тень.
+        if ctx.settings.get("panel", "position") == "top":
+            canvas.soft_shadow((x0, y1 - 6, x1, y1), 0,
+                               theme.color("shadow"), 10, 2)
+        else:
+            canvas.soft_shadow((x0, y0, x1, y0 + 6), 0,
+                               theme.color("shadow"), 10, -2)
+        canvas.rounded((x0, y0, x1, y1), 0, theme.color("surface"))
+        edge_y = y1 - 1 if ctx.settings.get("panel", "position") == "top" else y0
+        canvas.line([(x0, edge_y), (x1, edge_y)], theme.color("border_strong"), 1)
+
+        pad = theme.metric("panel_pad")
+        btn = h - 12
+        row_y0, row_y1 = cy - btn / 2, cy + btn / 2
+        layer = hits if hits is not None else ctx.hits
+
+        cursor = x0 + pad
+        # --- логотип / меню ---------------------------------------------
+        logo_box = (cursor, row_y0, cursor + btn + 26, row_y1)
+        widgets.button_bg(canvas, logo_box, theme,
+                          hovered=_is_hovered(ctx, "menu.toggle", None),
+                          active=state.overlay == "appmenu",
+                          radius=btn / 2)
+        canvas.icon("logo", cursor + 7, cy - 9, 18, theme.color("accent"), 2.1)
+        canvas.text((cursor + 29, cy), "LDE", theme.metric("font_ui"),
+                    theme.color("text"), bold=True, anchor="lm")
+        ctx.hit(logo_box, "menu.toggle", None, hits=layer)
+        cursor += btn + 26 + 8
+
+        # --- индикаторы рабочих столов -----------------------------------
+        cursor = self._render_workspaces(canvas, layer, cursor, row_y0, row_y1, cy)
+
+        # --- задачи (окна) ----------------------------------------------
+        if ctx.settings.get("panel", "show_tasks"):
+            right_limit = x1 - self._indicators_width() - pad
+            cursor = self._render_tasks(canvas, layer, cursor, row_y0, row_y1,
+                                        cy, right_limit)
+
+        # --- правая группа ----------------------------------------------
+        self._render_indicators(canvas, layer, x1 - pad, row_y0, row_y1, cy)
+
+    # --- задачи ---------------------------------------------------------
+    def _render_tasks(self, canvas, layer, x, y0, y1, cy, right_limit):
+        ctx = self.ctx
+        theme = ctx.theme
+        state = ctx.state
+        if x >= right_limit:
+            return x
+        if not state.windows:
+            label = "Нет открытых окон" if state.compositor_connected else \
+                "Sway не подключён"
+            canvas.text((x + 6, cy), label, theme.metric("font_small"),
+                        theme.color("text_faint"), anchor="lm")
+            return x + 6 + canvas.text_width(label, theme.metric("font_small")) + 8
+        max_item = 210
+        gap = 6
+        remaining = right_limit - x
+        visible = max(1, int(remaining // 150))
+        windows = state.windows[:visible]
+        for window in windows:
+            show_title = ctx.settings.get("behavior", "show_window_titles")
+            icon_size = 18
+            text = window.get("title", "") if show_title else ""
+            width = min(max_item, 44 + (canvas.text_width(text, theme.metric("font_small")) + 22
+                                        if text else 0))
+            if x + width > right_limit:
+                break
+            box = (x, y0, x + width, y1)
+            focused = window.get("focused")
+            if _is_hovered(ctx, "win.focus", window["id"]):
+                widgets.button_bg(canvas, box, theme, hovered=True, radius=8)
+            elif focused:
+                canvas.rounded(box, 8, theme.color("surface_raised"))
+                canvas.rounded((box[0], box[1] + 4, box[0] + 3, box[3] - 4), 2,
+                               theme.color("accent"))
+            icon_name = icons.resolve(window.get("app_id") or window.get("title", ""))
+            canvas.icon(icon_name, x + 10, cy - icon_size / 2, icon_size,
+                        theme.color("text") if focused else theme.color("text_dim"), 1.8)
+            if text:
+                canvas.ellipsized((x + 10 + icon_size + 8, cy), text,
+                                  theme.metric("font_small"),
+                                  theme.color("text") if focused else theme.color("text_dim"),
+                                  width - icon_size - 30, anchor="lm")
+            # Крестик появляется при наведении — но всегда доступен клавиатуре.
+            if _is_hovered(ctx, "win.focus", window["id"]):
+                close_box = (x + width - 26, cy - 10, x + width - 6, cy + 10)
+                widgets.button_bg(canvas, close_box, theme, hovered=True, radius=10)
+                canvas.icon("close", close_box[0] + 3, close_box[1] + 3, 14,
+                            theme.color("text"), 1.7)
+                ctx.hit(close_box, "win.close", window["id"], hits=layer)
+                ctx.hit((x, y0, x + width - 26, y1), "win.focus", window["id"], hits=layer)
+            else:
+                ctx.hit(box, "win.focus", window["id"], hits=layer)
+            x += width + 6
+        if len(state.windows) > len(windows):
+            extra = len(state.windows) - len(windows)
+            label = f"+{extra}"
+            canvas.text((x + 2, cy), label, theme.metric("font_small"),
+                        theme.color("text_faint"), anchor="lm")
+            x += canvas.text_width(label, theme.metric("font_small")) + 8
+        return x + 6
+
+    # --- рабочие столы ---------------------------------------------------
+    def _render_workspaces(self, canvas, layer, x, y0, y1, cy):
+        """Индикаторы рабочих столов сразу после логотипа; возвращает x."""
+        ctx = self.ctx
+        theme = ctx.theme
+        state = ctx.state
+        count = ctx.settings.get("behavior", "workspace_count")
+        occupied = {w.get("num") for w in state.workspaces}
+        size = theme.metric("font_small")
+        for index in range(count):
+            number = index + 1
+            label = str(number)
+            box_w = max(22, canvas.text_width(label, size, True) + 16)
+            box = (x, cy - 13, x + box_w, cy + 13)
+            active = number == state.current_workspace
+            hovered = _is_hovered(ctx, "ws.focus", number)
+            if active:
+                canvas.rounded(box, 8, theme.color("accent"))
+                canvas.text(((box[0] + box[2]) / 2, cy), label, size,
+                            theme.on_accent(), bold=True, anchor="mm")
+            elif hovered:
+                canvas.rounded(box, 8, theme.color("surface_hover"))
+                canvas.text(((box[0] + box[2]) / 2, cy), label, size,
+                            theme.color("text"), anchor="mm")
+            else:
+                color = theme.color("text") if number in occupied else theme.color("text_faint")
+                canvas.text(((box[0] + box[2]) / 2, cy), label, size,
+                            color, anchor="mm")
+            ctx.hit(box, "ws.focus", number, cursor="pointer", hits=layer)
+            x += box_w + 4
+        canvas.line([(x + 3, cy - 9), (x + 3, cy + 9)], theme.color("border_strong"), 1)
+        return x + 12
+
+    # --- правые индикаторы ----------------------------------------------
+    def _indicators_width(self) -> int:
+        theme = self.ctx.theme
+        panel = self.ctx.settings.get("panel", "position")
+        del panel
+        width = 0
+        if self.ctx.settings.get("panel", "show_indicators"):
+            width += 4 * (theme.metric("panel_height") - 12) + 16
+        if self.ctx.settings.get("panel", "show_clock"):
+            width += 120
+        return width + theme.metric("panel_pad")
+
+    def _render_indicators(self, canvas, layer, right, y0, y1, cy):
+        ctx = self.ctx
+        theme = ctx.theme
+        state = ctx.state
+        btn = y1 - y0
+        size = theme.metric("font_ui") + 2
+
+        def icon_slot(name, icon, action, data, badge_text=None, color=None, dim=False):
+            nonlocal right
+            box = (right - btn, y0, right, y1)
+            hovered = _is_hovered(ctx, action, data)
+            overlay = _overlay_for(action)
+            if hovered or (overlay is not None and state.overlay == overlay):
+                widgets.button_bg(canvas, box, theme, hovered=True, radius=btn / 2)
+            fg = color or (theme.color("text_dim") if dim else theme.color("text"))
+            canvas.icon(icon, right - btn / 2 - size / 2, cy - size / 2, size, fg, 1.9)
+            if badge_text:
+                canvas.text((right - btn / 2 + 9, cy + 1), badge_text,
+                            theme.metric("font_small") - 4, theme.color("text_dim"),
+                            anchor="mm")
+            ctx.hit(box, action, data, hits=layer)
+            right -= btn + 2
+
+        if ctx.settings.get("panel", "show_indicators"):
+            indicators = state.indicators or {}
+            network = indicators.get("network")
+            if network is not None:
+                connected = bool(network.value)
+                icon_slot("net", "wifi" if connected else "wifi-off", "network.toggle", None,
+                          dim=not connected)
+            volume = indicators.get("volume")
+            if volume is not None:
+                level = volume.value or 0
+                muted = "выключен" in (volume.detail or "")
+                icon = "volume-mute" if (muted or level == 0) else "volume"
+                icon_slot("vol", icon, "volume.toggle", None,
+                          dim=not volume.available and not volume.backend)
+            battery = indicators.get("battery")
+            if battery is not None:
+                if battery.available:
+                    level = battery.value or 0
+                    icon = "battery-charging" if "charg" in battery.detail else (
+                        "battery-low" if level <= 20 else "battery")
+                    icon_slot("bat", icon, "noop", None,
+                              badge_text=str(level) if level <= 30 else None)
+                else:
+                    # Батареи нет (обычный ПК) — индикатор не показываем.
+                    pass
+            icon_slot("quick", "grid", "quick.toggle", None)
+
+        if ctx.settings.get("panel", "show_clock"):
+            text = self._clock_text()
+            width = max(74, canvas.text_width(text, theme.metric("font_ui"), True) + 26)
+            box = (right - width, y0, right, y1)
+            if _is_hovered(ctx, "calendar.toggle", None) or state.overlay == "calendar":
+                widgets.button_bg(canvas, box, theme, hovered=True, radius=btn / 2)
+            canvas.text(((box[0] + box[2]) / 2, cy - 6), text,
+                        theme.metric("font_ui"), theme.color("text"),
+                        bold=True, anchor="mm")
+            canvas.text(((box[0] + box[2]) / 2, cy + 9), self._date_text(),
+                        theme.metric("font_small") - 1, theme.color("text_dim"), anchor="mm")
+            ctx.hit(box, "calendar.toggle", None, hits=layer)
+            right -= width + 2
+
+    def _clock_text(self) -> str:
+        now = self.ctx.state.now
+        if self.ctx.settings.get("panel", "clock_24h"):
+            pattern = "%H:%M:%S" if self.ctx.settings.get("panel", "show_seconds") else "%H:%M"
+        else:
+            pattern = "%I:%M:%S %p" if self.ctx.settings.get("panel", "show_seconds") else "%I:%M %p"
+        return now.strftime(pattern)
+
+    def _date_text(self) -> str:
+        months = ("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг",
+                  "сен", "окт", "ноя", "дек")
+        now = self.ctx.state.now
+        return f"{now.day} {months[now.month - 1]}"
+
+
+def _overlay_for(action):
+    return {"menu.toggle": "appmenu", "quick.toggle": "quick",
+            "calendar.toggle": "calendar"}.get(action)
+
+
+def _is_hovered(ctx, action, data) -> bool:
+    hover = ctx.state.hover
+    return hover is not None and hover == f"{action}:{data}"
+

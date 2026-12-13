@@ -1,0 +1,211 @@
+# LDE — запуск, настройка, проверка
+
+## 1. Что нужно
+
+| Что | Зачем | В C_OS |
+|---|---|---|
+| `python3` (3.9+) | рантайм оболочки | есть |
+| `py3-pillow` | отрисовка кадра, шрифты, PNG | ставится пакетом LDE |
+| `ttf-dejavu` | шрифт интерфейса | обычно уже есть |
+| `sway` (wlroots) | композитор, layer-shell, IPC | есть в live-среде |
+| `py3-pywayland` | клиент Wayland (wl_shm, layer-shell) | нужен для сеанса Sway |
+
+Опционально: `pactl` (громкость), `brightnessctl` (яркость),
+`grim` (скриншот), `networkmanager` (сеть), `swaylock` (блокировка).
+Если их нет, соответствующие элементы показывают «недоступно» с причиной.
+
+Установка на Alpine:
+
+```sh
+apk add python3 py3-pillow ttf-dejavu py3-pywayland
+# если в репозитории нет py3-pywayland:
+pip install --break-system-packages pywayland
+```
+
+## 2. Установка LDE
+
+```sh
+git clone https://github.com/ehekufa/LDE && cd LDE
+sudo PREFIX=/usr ./install.sh --with-desktop-entry
+```
+
+или пакетом:
+
+```sh
+make dist
+abuild -r            # packaging/alpine/APKBUILD, см. packaging/alpine/README.md
+```
+
+Файлы: `/usr/lib/lde/lde/…`, команды `/usr/local/bin/lde-shell`,
+`lde-preview`, `lde-settings`.
+
+Проверка окружения:
+
+```sh
+lde-shell --doctor
+```
+
+Вывод показывает версии Python/Pillow, найденный шрифт, `pywayland`,
+`WAYLAND_DISPLAY`, сокет Sway, наличие `pactl`/`grim`/`foot` и объём памяти.
+
+## 3. Запуск в Sway
+
+LDE — клиент `wlr-layer-shell`: панель живёт в слое `top` с exclusive zone,
+всплывающие панели — в слое `overlay`. Патчи Sway не нужны.
+
+`~/.config/sway/config`:
+
+```sway
+# запуск оболочки при входе
+exec lde-shell
+
+# сочетания клавиш LDE (генерируются самим LDE)
+include ~/.config/sway/lde-shortcuts.conf
+```
+
+Сгенерировать файл сочетаний:
+
+```sh
+lde-shell --shortcuts > ~/.config/sway/lde-shortcuts.conf
+```
+
+Содержимое (генерируется из `lde/shell/shortcuts.py`):
+
+```sway
+bindsym Mod4+space exec lde-shell --ctl menu.toggle
+bindsym Alt+Tab exec lde-shell --ctl switcher.next
+bindsym Alt+Shift+Tab exec lde-shell --ctl switcher.previous
+bindsym Mod4+Shift+e exec lde-shell --ctl quick.toggle
+bindsym Mod4+Shift+c exec lde-shell --ctl calendar.toggle
+bindsym Mod4+Shift+s exec lde-shell --ctl settings.open
+bindsym Print exec lde-shell --ctl screenshot
+bindsym XF86AudioRaiseVolume exec lde-shell --ctl volume.up
+…
+```
+
+Почему через `--ctl`, а не напрямую: панель не должна забирать клавиатурный
+фокус (иначе текст не доходил бы до приложений). Композитор владеет
+глобальными клавишами и передаёт их оболочке через unix-сокет
+`$XDG_RUNTIME_DIR/lde-control.sock` (права 0600).
+
+Не запускайте одновременно `waybar` — две панели займут место дважды.
+Уберите `exec waybar` из конфигурации Sway.
+
+Проверить, что оболочка жива:
+
+```sh
+lde-shell --ctl menu.toggle && echo "LDE отвечает"
+lde-shell --ctl-list
+```
+
+## 4. Превью без Wayland
+
+Если Sway нет (CI, контейнер, разработка), тот же интерфейс открывается
+в браузере:
+
+```sh
+lde-preview --port 8088
+# → http://localhost:8088/
+```
+
+Это не эмулятор: превью вызывает те же методы `Desktop.pointer_press`,
+`Desktop.key`, `Desktop.ctx.dispatch`, что и Wayland-бэкенд, и присылает
+PNG-кадр, нарисованный тем же кодом. Поэтому клики мышью, клавиши и
+переключение темы работают, а окна реальных приложений не показываются.
+
+Снимки всех экранов без браузера:
+
+```sh
+make render          # build/shots/lde-*.png
+lde-shell --render shot.png --demo --overlay appmenu
+```
+
+## 5. Настройка
+
+Настройки хранятся в `~/.config/lde/settings.json` (путь можно переопределить
+переменной `LDE_CONFIG`). Изменения из интерфейса применяются сразу и
+сохраняются атомарно. Битый файл не мешает запуску: некорректные значения
+заменяются значениями по умолчанию.
+
+```json
+{
+  "theme":    { "mode": "dark", "accent": "aurora", "scale": 1.0, "wallpaper": "aurora" },
+  "panel":    { "position": "top", "show_tasks": true, "show_indicators": true,
+                "show_clock": true, "clock_24h": true, "show_seconds": false },
+  "behavior": { "autohide_menu": true, "super_opens_menu": true,
+                "workspace_count": 4, "show_window_titles": true }
+}
+```
+
+| Параметр | Значения |
+|---|---|
+| `theme.mode` | `dark`, `light` |
+| `theme.accent` | `aurora`, `lagoon`, `sage`, `ember`, `violet` |
+| `theme.wallpaper` | `aurora`, `dusk`, `mist`, `dune` |
+| `theme.scale` | 0.75 … 2.0 (масштаб всех метрик интерфейса) |
+| `panel.position` | `top`, `bottom` |
+| `behavior.workspace_count` | 1 … 8 |
+
+Всё это доступно и из интерфейса: шестерёнка → **Настройки** (разделы
+«Оформление», «Панель», «Поведение», «Система»).
+
+Шрифты можно заменить: `LDE_FONT=/path/to/font.ttf`. Обои не читаются с диска —
+они генерируются кодом (`lde/shell/wallpaper.py`), поэтому работают без сети
+и не увеличивают образ.
+
+## 6. Клавиатура и мышь
+
+| Действие | Где настраивается |
+|---|---|
+| `Super` — меню приложений | биндинг Sway `Mod4+space` → `menu.toggle` |
+| `Alt+Tab` / `Alt+Shift+Tab` | биндинги Sway → `switcher.next/previous` |
+| `Esc` — закрыть панель | обработчик внутри LDE |
+| Стрелки, `Enter`, `Backspace` | навигация в меню (внутри LDE) |
+| ввод текста в поиске | внутри LDE, через `xkbcommon` |
+| клик, перетаскивание ползунков, колесо | `wl_pointer` внутри LDE |
+
+Без настройки биндингов Sway меню и переключатель всё равно открываются
+кликом по панели, а всё остальное работает с клавиатуры после клика по
+всплывающей панели.
+
+## 7. Проверка работоспособности
+
+```sh
+make test      # 125 тестов + py_compile + sh -n + размер
+make lint
+```
+
+Что именно проверяют тесты:
+
+* `tests/test_lde_apps.py` — разбор `.desktop` (локали, `Hidden`, `NoDisplay`,
+  `Terminal`, битые файлы), поиск, категории, запуск, разбор дерева Sway;
+* `tests/test_lde_theme_config.py` — токены темы, масштаб, валидация и
+  восстановление конфигурации, повреждённый JSON;
+* `tests/test_lde_render.py` — прозрачность, обрезка, градиенты, текст,
+  все 48 иконок, ползунки и переключатели, обои;
+* `tests/test_lde_ui.py` — клики по реальным зонам кадра: меню, категории,
+  запуск, Alt+Tab, тема, акцент, обои, календарь, все разделы настроек,
+  6 разрешений, отсутствие «мёртвых» кнопок;
+* `tests/test_lde_backend.py` — превью-сервер (PNG, клики, ошибки),
+  control-канал (права сокета, команды), биндинги Sway, деградация без
+  Wayland;
+* `tools/check_interface.py` — каждая зона нажатия имеет обработчик, каждый
+  кадр непустой, все поверхности внутри экрана.
+
+## 8. Что не проверено
+
+Честный список — см. раздел «Не проверено» в
+[`docs/size-report.md`](size-report.md) и ниже:
+
+* показ **реальных окон приложений** внутри сеанса Sway на железе (в
+  тестовом окружении нет композитора с GPU);
+* ввод с физической клавиатуры через `wl_keyboard` (раскладка через
+  `xkbcommon`) — код написан, но проверен только на уровне обработки
+  событий, не на живом устройстве;
+* несколько мониторов: панель создаётся на каждом выходе, но раскладка
+  «панель только на основном» не делалась;
+* HiDPI-фракционный масштаб выхода (используется собственный масштаб метрик);
+* Wi-Fi: индикатор читает состояние из `/sys`, управление сетью не входит
+  в LDE;
+* звук и яркость проверены только на уровне «нет команды → честное
+  сообщение»; с `pactl`/`brightnessctl` на живой системе не тестировались.

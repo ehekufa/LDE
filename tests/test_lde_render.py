@@ -162,6 +162,27 @@ class WallpaperTests(unittest.TestCase):
         second = wallpaper.render("dune", 64, 64)
         self.assertIs(first, second, "одинаковые обои должны кешироваться")
 
+    def test_top_of_wallpaper_is_calm(self):
+        """Верх обоев без «подсветки»: градиент ровный, без светлого пятна."""
+        from lde.shell import wallpaper
+
+        image = wallpaper.render("aurora", 240, 200)
+        top = [sum(image.getpixel((x, 6))[:3]) for x in range(0, 240, 8)]
+        middle = [sum(image.getpixel((x, 150))[:3]) for x in range(0, 240, 8)]
+        # Разброс яркости у верхней кромки минимален — там нет сияния.
+        self.assertLess(max(top) - min(top), 40)
+        # Верх темнее середины: акценты живут ниже.
+        self.assertLess(sum(top) / len(top), sum(middle) / len(middle))
+
+    def test_wallpaper_has_no_grid(self):
+        """Сетки на обоях больше нет: соседние столбцы не «полосатые»."""
+        from lde.shell import wallpaper
+
+        image = wallpaper.render("dune", 200, 200)
+        row = [sum(image.getpixel((x, 120))[:3]) for x in range(200)]
+        jumps = [abs(row[i + 1] - row[i]) for i in range(len(row) - 1)]
+        self.assertLess(max(jumps), 12, "на обоях видны линии/сетка")
+
     def test_light_variant_is_lighter(self):
         from lde.shell import wallpaper
 

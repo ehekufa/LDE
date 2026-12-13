@@ -85,7 +85,7 @@ RSS после старта без отрисовки — **19.5 MB** (инте�
 | `python3 -m py_compile lde/**/*.py` | без ошибок |
 | `sh -n bin/* install.sh` | без ошибок |
 | `python3 tools/check_interface.py` | 48 иконок, 25 действий, 5 разрешений × 6 состояний — целостно |
-| `tools/render_shots.py` | 18 PNG (тёмная и светлая тема, все панели) |
+| `tools/render_shots.py` | 9 PNG на тему (все панели; `--themes dark,light` даёт 18) |
 | Превью-сервер: HTTP-клик/клавиши → состояние | проверено в тестах и вживую на порту 8091 |
 | `install.sh` с `DESTDIR` | установка и импорт из `/usr/lib/lde` работают |
 | `make dist` | 95 KB архив, 55 файлов |

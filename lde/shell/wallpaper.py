@@ -1,7 +1,9 @@
 """Обои LDE, генерируемые локально (без файлов и без сети).
 
 Встроенный fullscreen layer-shell клиент рисует фон сам: четыре палитры,
-мягкие «сияния» и тонкая сетка. Ничего не скачивается, размер образа не растёт.
+плавный книзу градиент и лёгкая виньетка. Свечения в верхней части нет —
+верх экрана остаётся ровным и тёмным, как подложка под панель и окна.
+Ничего не скачивается, размер образа не растёт.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ def palette(name: str, light: bool = False):
 
 @functools.lru_cache(maxsize=12)
 def render(name: str, width: int, height: int, light: bool = False) -> Image.Image:
-    """Обои: градиент + два мягких сияния + едва заметная сетка."""
+    """Обои: вертикальный градиент, мягкие сияния снизу и виньетка."""
     top, bottom, glows = palette(name, light)
     width, height = max(2, int(width)), max(2, int(height))
 
@@ -50,31 +52,30 @@ def render(name: str, width: int, height: int, light: bool = False) -> Image.Ima
         draw.line([(0, y), (width, y)], fill=(*color, 255))
 
     # Сияния рисуются на уменьшенном холсте и растягиваются — быстро и мягко.
+    # Верхняя треть намеренно свободна от сияний: раньше светлое пятно у
+    # верхнего края читалось как «подсветка» под панелью. Теперь акценты
+    # живут в средней и нижней части кадра.
     small = (max(8, width // 4), max(8, height // 4))
     glow = Image.new("RGBA", small, (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(glow, "RGBA")
     spots = [
-        (0.22, 0.18, 0.42, glows[0], 120),
-        (0.82, 0.32, 0.36, glows[1], 100),
-        (0.55, 0.9, 0.5, glows[2], 70),
+        (0.24, 0.72, 0.46, glows[0], 104),
+        (0.84, 0.58, 0.34, glows[1], 84),
+        (0.52, 1.02, 0.48, glows[2], 58),
     ]
     for fx, fy, fr, rgb, alpha in spots:
         cx, cy = small[0] * fx, small[1] * fy
         r = min(small) * fr
         gdraw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(*rgb, alpha))
     glow = glow.filter(ImageFilter.GaussianBlur(radius=max(6, min(small) / 8)))
+    # Затухание к верхнему краю: сияние не должно доходить до панели.
+    fade = Image.new("L", small, 0)
+    fd = ImageDraw.Draw(fade)
+    for y in range(small[1]):
+        t = y / max(1, small[1] - 1)
+        fd.line([(0, y), (small[0], y)], fill=int(255 * min(1.0, (t - 0.12) / 0.45)))
+    glow.putalpha(Image.composite(glow.getchannel("A"), Image.new("L", small, 0), fade))
     base.alpha_composite(glow.resize((width, height), Image.BILINEAR))
-
-    # Тонкая сетка-«карта» в правом нижнем углу.
-    grid = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(grid, "RGBA")
-    step = max(40, int(min(width, height) / 14))
-    line_color = (255, 255, 255, 10) if not light else (20, 30, 50, 16)
-    for x in range(0, width, step):
-        gd.line([(x, 0), (x, height)], fill=line_color)
-    for y in range(0, height, step):
-        gd.line([(0, y), (width, y)], fill=line_color)
-    base.alpha_composite(grid)
 
     # Виньетка для контраста панели.
     vignette = Image.new("L", small, 0)

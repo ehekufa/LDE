@@ -147,6 +147,12 @@ class Context:
     def _do_win_close(self, con_id):
         return self._report(self.actions.close_window(con_id))
 
+    def _do_win_minimize(self, con_id):
+        return self._report(self.actions.minimize_window(con_id))
+
+    def _do_win_maximize(self, con_id):
+        return self._report(self.actions.maximize_window(con_id))
+
     def _do_settings_open(self, data=None):
         self.state.open_overlay("settings")
         return True

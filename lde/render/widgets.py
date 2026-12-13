@@ -51,6 +51,41 @@ class HitLayer:
         return None
 
 
+# --- «светофор» управления окном ----------------------------------
+TRAFFIC_ORDER = ("close", "min", "max")       # слева направо, как в macOS
+TRAFFIC_COLOR = {"min": "light_min", "max": "light_max", "close": "light_close"}
+TRAFFIC_GLYPH = {"min": "minus", "max": "plus", "close": "close"}
+
+
+def traffic_lights(canvas, box, theme, hovered_index=None, dimmed=False) -> list:
+    """Три кружка закрыть/свернуть/развернуть. Возвращает список центров.
+
+    ``hovered_index`` — какая кнопка под курсором; тогда все три становятся
+    насыщенными, а у наведённой проступает глиф (как в macOS).
+    """
+    x0, y0, x1, y1 = box
+    cy = (y0 + y1) / 2
+    radius = max(1.0, (y1 - y0) / 2)
+    gap = radius * 3.1
+    centers = []
+    for index, key in enumerate(TRAFFIC_ORDER):
+        cx = x0 + radius + index * gap
+        color = theme.color(TRAFFIC_COLOR[key])
+        if dimmed and hovered_index is None:
+            # Неактивное окно: кружки приглушены до серо-пастельного тона.
+            color = theme.mix(color, theme.color("text_faint"), 0.5)
+        canvas.circle(cx, cy, radius, color)
+        # Тонкий ободок: кружки читаются ровно и на тёмной, и на светлой панели.
+        canvas.circle(cx, cy, radius + 0.5, theme.with_alpha("text", 26), 1)
+        if hovered_index == index:
+            glyph = TRAFFIC_GLYPH[key]
+            size = radius * 1.5
+            canvas.icon(glyph, cx - size / 2, cy - size / 2, size,
+                        (10, 12, 16, 165), 1.6)
+        centers.append((cx, cy))
+    return centers
+
+
 # --- фон под кнопкой --------------------------------------------------
 def button_bg(canvas, box, theme, hovered=False, active=False, radius=None, accent=False):
     radius = theme.metric("radius_small") if radius is None else radius

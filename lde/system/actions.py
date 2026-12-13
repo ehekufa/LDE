@@ -74,6 +74,22 @@ class Actions:
             return Result.success("Окно закрыто")
         return Result.failure("Не удалось закрыть окно")
 
+    def minimize_window(self, con_id) -> Result:
+        """Свернуть окно в «карман» (scratchpad) Sway — его можно вернуть."""
+        if not self.sway.connected:
+            return Result.failure("Композитор недоступен")
+        if self.sway.command_ok(f"[con_id={con_id}] move scratchpad"):
+            return Result.success("Окно свёрнуто")
+        return Result.failure("Не удалось свернуть окно")
+
+    def maximize_window(self, con_id) -> Result:
+        """Развернуть окно на весь рабочий стол (или вернуть прежний размер)."""
+        if not self.sway.connected:
+            return Result.failure("Композитор недоступен")
+        if self.sway.command_ok(f"[con_id={con_id}] fullscreen toggle"):
+            return Result.success("Размер окна изменён")
+        return Result.failure("Не удалось развернуть окно")
+
     def focus_workspace(self, number: int) -> Result:
         if not self.sway.connected:
             return Result.failure("Композитор недоступен")

@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from lde.render import icons, widgets
+from lde.render import widgets
 from lde.render.canvas import Canvas
 from lde.render import fonts
 
@@ -96,10 +96,12 @@ class Panel:
         windows = state.windows[:visible]
         for window in windows:
             show_title = ctx.settings.get("behavior", "show_window_titles")
-            icon_size = theme.px(18)
             text = window.get("title", "") if show_title else ""
-            width = min(max_item, theme.px(44) + (canvas.text_width(text, theme.metric("font_small")) + theme.px(22)
-                                                  if text else 0))
+            lights_h = theme.px(11)
+            lights_w = _traffic_width(lights_h)
+            width = min(max_item, theme.px(8) + lights_w + theme.px(10)
+                        + (canvas.text_width(text, theme.metric("font_small"))
+                           + theme.px(12) if text else 0))
             if x + width > right_limit:
                 break
             box = (x, y0, x + width, y1)
@@ -108,27 +110,40 @@ class Panel:
                 widgets.button_bg(canvas, box, theme, hovered=True, radius=theme.px(8))
             elif focused:
                 canvas.rounded(box, theme.px(8), theme.color("surface_raised"))
-                canvas.rounded((box[0], box[1] + theme.px(4), box[0] + theme.px(3), box[3] - theme.px(4)), 2,
-                               theme.color("accent"))
-            icon_name = icons.resolve(window.get("app_id") or window.get("title", ""))
-            canvas.icon(icon_name, x + theme.px(10), cy - icon_size / 2, icon_size,
-                        theme.color("text") if focused else theme.color("text_dim"), 1.8)
+
+            # «Светофор» (закрыть/свернуть/развернуть) в духе macOS: он виден
+            # всегда, у неактивных окон приглушён, у наведённой кнопки
+            # проступает глиф. Зоны нажатия кладутся ПОВЕРХ зоны фокуса,
+            # иначе клик по кружку фокусировал бы окно вместо действия.
+            lights_box = (x + theme.px(8), cy - lights_h / 2,
+                          x + theme.px(8) + lights_w, cy + lights_h / 2)
+            hover_key = ctx.state.hover or ""
+            hovered_index = None
+            actions = ("win.close", "win.minimize", "win.maximize")   # как в macOS
+            for index, action in enumerate(actions):
+                if hover_key == f"{action}:{window['id']}":
+                    hovered_index = index
+            widgets.traffic_lights(canvas, lights_box, theme, hovered_index,
+                                   dimmed=not focused)
+            half = lights_h / 2
+            spacing = half * 3.1
+            text_left = lights_box[2] + theme.px(8)
             if text:
-                canvas.ellipsized((x + theme.px(10) + icon_size + theme.px(8), cy), text,
+                canvas.ellipsized((text_left, cy), text,
                                   theme.metric("font_small"),
                                   theme.color("text") if focused else theme.color("text_dim"),
-                                  width - icon_size - theme.px(30), anchor="lm")
-            # Крестик появляется при наведении — но всегда доступен клавиатуре.
-            if _is_hovered(ctx, "win.focus", window["id"]):
-                close_box = (x + width - theme.px(26), cy - theme.px(10),
-                             x + width - theme.px(6), cy + theme.px(10))
-                widgets.button_bg(canvas, close_box, theme, hovered=True, radius=theme.px(10))
-                canvas.icon("close", close_box[0] + theme.px(3), close_box[1] + theme.px(3), theme.px(14),
-                            theme.color("text"), 1.7)
-                ctx.hit(close_box, "win.close", window["id"], hits=layer)
-                ctx.hit((x, y0, x + width - theme.px(26), y1), "win.focus", window["id"], hits=layer)
-            else:
-                ctx.hit(box, "win.focus", window["id"], hits=layer)
+                                  x + width - text_left - theme.px(8), anchor="lm")
+            centers = [lights_box[0] + half + index * spacing
+                       for index in range(len(actions))]
+            # Фокус — только по подписи: кружки забирают клики себе, а их
+            # зоны не должны пересекаться с зоной фокуса.
+            focus_left = centers[-1] + spacing / 2 + theme.px(2)
+            ctx.hit((focus_left, y0, x + width, y1),
+                    "win.focus", window["id"], hits=layer)
+            for cx, action in zip(centers, actions):
+                ctx.hit((cx - spacing / 2, lights_box[1] - theme.px(4),
+                         cx + spacing / 2, lights_box[3] + theme.px(4)),
+                        action, window["id"], hits=layer)
             x += width + theme.px(6)
         if len(state.windows) > len(windows):
             extra = len(state.windows) - len(windows)
@@ -266,6 +281,11 @@ class Panel:
 def _overlay_for(action):
     return {"menu.toggle": "appmenu", "quick.toggle": "quick",
             "calendar.toggle": "calendar"}.get(action)
+
+
+def _traffic_width(height: float) -> float:
+    """Ширина группы из трёх кружков при заданной высоте кружка."""
+    return height * (1 + 3.1)
 
 
 def _is_hovered(ctx, action, data) -> bool:

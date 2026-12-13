@@ -59,14 +59,24 @@ class SettingsPanel:
         canvas.text((text_left, y0 + pad + theme.px(2) + title_size + theme.px(6)),
                     "Изменения применяются сразу и сохраняются в ~/.config/lde/settings.json",
                     sub_size, theme.color("text_faint"))
-        close_size = max(theme.px(26), theme.px(32))
-        close_box = (x1 - pad - close_size, y0 + pad, x1 - pad, y0 + pad + close_size)
-        if _hover(ctx, "settings.close", None):
-            canvas.rounded(close_box, theme.px(10), theme.with_alpha("text", 18))
-        glyph = theme.px(16)
-        canvas.icon("close", (close_box[0] + close_box[2]) / 2 - glyph / 2,
-                    (close_box[1] + close_box[3]) / 2 - glyph / 2, glyph,
-                    theme.color("text"), 2.0)
+        # Кнопка закрытия — тот же «светофор», что и в панели задач: один
+        # кружок слева в шапке карточки. Глиф проступает при наведении.
+        close_size = theme.px(14)
+        close_cy = y0 + pad + close_size / 2 + theme.px(6)
+        close_cx = x1 - pad - close_size / 2
+        hovered_close = _hover(ctx, "settings.close", None)
+        color = theme.color("light_close")
+        if not hovered_close:
+            color = theme.mix(color, theme.color("surface"), 0.25)
+        canvas.circle(close_cx, close_cy, close_size / 2, color)
+        canvas.circle(close_cx, close_cy, close_size / 2 + 0.5,
+                      theme.with_alpha("text", 26), 1)
+        if hovered_close:
+            glyph = close_size * 0.6
+            canvas.icon("close", close_cx - glyph / 2, close_cy - glyph / 2, glyph,
+                        (10, 12, 16, 165), 1.6)
+        close_box = (close_cx - theme.px(13), close_cy - theme.px(13),
+                     close_cx + theme.px(13), close_cy + theme.px(13))
         ctx.hit(close_box, "settings.close", None, hits=layer)
         header_h = theme.px(2) + title_size + theme.px(6) + sub_size + theme.px(20)
         side_top = y0 + pad + header_h

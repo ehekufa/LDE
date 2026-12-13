@@ -63,6 +63,47 @@ class PanelTests(LdeTestCase):
         self.click_hit(desktop, "win.focus", 12)
         self.assertIn("[con_id=12] focus", sway.commands)
 
+    def test_window_traffic_lights_act_on_window(self):
+        """Кружки в задаче — светофор macOS: закрыть, свернуть, развернуть."""
+        sway = RecordingSway()
+        desktop = self.desktop(sway=sway)
+        desktop.state.compositor_connected = True
+        desktop.state.set_windows(
+            [{"id": 21, "title": "Терминал", "app_id": "foot", "focused": True,
+              "workspace": "1"}],
+            [workspace(1, focused=True)],
+        )
+        # Порядок зон слева направо совпадает с macOS: close, min, max.
+        lights = [h for h in desktop._all_hits()
+                  if h.action in ("win.close", "win.minimize", "win.maximize")]
+        self.assertEqual([h.action for h in lights],
+                         ["win.close", "win.minimize", "win.maximize"])
+        self.assertEqual(len({h.data for h in lights}), 1)
+        self.click_hit(desktop, "win.minimize", 21)
+        self.assertIn("[con_id=21] move scratchpad", sway.commands)
+        self.click_hit(desktop, "win.maximize", 21)
+        self.assertIn("[con_id=21] fullscreen toggle", sway.commands)
+        self.click_hit(desktop, "win.close", 21)
+        self.assertIn("[con_id=21] kill", sway.commands)
+
+    def test_traffic_lights_have_no_overlapping_zones(self):
+        """Кружки не должны перекрываться: иначе клик уходит не той кнопке."""
+        desktop = self.desktop()
+        desktop.state.set_windows(
+            [{"id": i, "title": f"Окно {i}", "app_id": "app", "focused": i == 1,
+              "workspace": "1"} for i in range(1, 5)],
+            [workspace(1, focused=True)],
+        )
+        lights = [h for h in desktop._all_hits()
+                  if h.action in ("win.close", "win.minimize", "win.maximize")]
+        self.assertGreaterEqual(len(lights), 3)
+        for first in lights:
+            for second in lights:
+                if first is second or first.data != second.data:
+                    continue
+                overlap = (min(first.x1, second.x1) - max(first.x0, second.x0))
+                self.assertLess(overlap, 0.5, "зоны кружков перекрываются")
+
     def test_disconnected_compositor_is_reported(self):
         desktop = self.desktop()
         self.assertFalse(desktop.state.compositor_connected)

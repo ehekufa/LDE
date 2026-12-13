@@ -116,6 +116,15 @@ class Theme:
     def metric(self, name: str) -> int:
         return int(round(_BASE_METRICS[name] * self.scale))
 
+    def px(self, value: float) -> int:
+        """Логические пиксели → физические с учётом масштаба интерфейса.
+
+        Отступы, размеры иконок и радиусы внутри панелей заданы в логических
+        пикселях и проходят через эту функцию, поэтому при масштабе 1.5×
+        разъезжается не только шрифт, но и вся геометрия.
+        """
+        return int(round(float(value) * self.scale))
+
     def accent_pair(self):
         return ACCENTS[self.accent]
 

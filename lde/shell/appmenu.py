@@ -49,11 +49,14 @@ class AppMenu:
         canvas.soft_shadow((x0, y0, x1, y1), radius, theme.color("shadow"), 22, 8)
         canvas.glass((x0, y0, x1, y1), theme, radius)
 
-        pad = 16
+        pad = theme.px(16)
         # --- строка поиска ---
-        search_box = (x0 + pad, y0 + pad, x1 - pad, y0 + pad + 44)
-        canvas.rounded(search_box, 12, theme.color("surface_sunken"))
-        canvas.icon("search", search_box[0] + 13, search_box[1] + 13, 18,
+        search_h = theme.px(44)
+        search_box = (x0 + pad, y0 + pad, x1 - pad, y0 + pad + search_h)
+        canvas.rounded(search_box, theme.px(12), theme.color("surface_sunken"))
+        icon_size = max(12, theme.px(18))
+        canvas.icon("search", search_box[0] + theme.px(13),
+                    (search_box[1] + search_box[3]) / 2 - icon_size / 2, icon_size,
                     theme.color("text_dim"), 2.0)
         query = state.menu_query
         if state.menu_mode == "run":
@@ -64,21 +67,25 @@ class AppMenu:
             prefix = ""
         label = prefix + query if query else placeholder
         text_color = theme.color("text") if query else theme.color("text_faint")
-        canvas.text((search_box[0] + 40, (search_box[1] + search_box[3]) / 2),
+        text_x = search_box[0] + theme.px(40)
+        canvas.text((text_x, (search_box[1] + search_box[3]) / 2),
                     label, theme.metric("font_ui"), text_color, anchor="lm")
         if state.menu_mode == "run" and query:
             width = canvas.text_width(prefix + query, theme.metric("font_ui"))
-            canvas.text((search_box[0] + 42 + width, (search_box[1] + search_box[3]) / 2),
+            canvas.text((text_x + 2 + width, (search_box[1] + search_box[3]) / 2),
                         "↵", theme.metric("font_ui"), theme.color("accent"), anchor="lm")
         # Курсор-каретка
         if (state.now.microsecond // 500000) == 0:
-            caret_x = search_box[0] + 40 + canvas.text_width(label, theme.metric("font_ui")) + 2
-            canvas.line([(caret_x, search_box[1] + 13), (caret_x, search_box[3] - 13)],
-                        theme.color("accent"), 2)
+            caret_x = text_x + canvas.text_width(label, theme.metric("font_ui")) + 2
+            canvas.line([(caret_x, search_box[1] + theme.px(13)),
+                         (caret_x, search_box[3] - theme.px(13))], theme.color("accent"), 2)
         ctx.hit(search_box, "noop", None, cursor="text", hits=layer)
 
-        body_top = search_box[3] + 12
-        body_bottom = y1 - pad - 12
+        footer_top = y1 - pad - theme.px(34)
+        body_top = search_box[3] + theme.px(12)
+        # Список заканчивается над нижней строкой, иначе последняя строка
+        # наезжает на категории (заметно при масштабе > 1).
+        body_bottom = footer_top - theme.px(10)
 
         if state.menu_mode == "run":
             self._render_run_mode(canvas, layer, x0 + pad, x1 - pad, body_top, body_bottom)
@@ -86,7 +93,8 @@ class AppMenu:
             self._render_apps(canvas, layer, x0 + pad, x1 - pad, body_top, body_bottom)
 
         # --- нижняя панель: категории + питание ---
-        self._render_footer(canvas, layer, x0 + pad, x1 - pad, y1 - pad - 34, y1 - pad - 2)
+        self._render_footer(canvas, layer, x0 + pad, x1 - pad,
+                            footer_top, y1 - pad - theme.px(2))
 
     # --- список приложений ----------------------------------------------
     def _filtered_apps(self):
@@ -105,20 +113,20 @@ class AppMenu:
         ctx = self.ctx
         theme = ctx.theme
         state = ctx.state
-        row_h = 52
-        visible_rows = max(1, int((bottom - top) // row_h))
+        row_h = theme.px(52)
+        visible_rows = max(1, int((bottom - top) // max(1, row_h)))
         apps = self._filtered_apps()
 
         state.menu_rows = [{"kind": "app", "app": app} for app in apps]
         count = len(apps)
         if count == 0:
-            canvas.icon("search", (x0 + x1) / 2 - 18, top + 40, 36,
-                        theme.color("text_faint"), 1.6)
+            canvas.icon("search", (x0 + x1) / 2 - theme.px(18), top + theme.px(40),
+                        theme.px(36), theme.color("text_faint"), 1.6)
             message = "Ничего не найдено"
-            canvas.text(((x0 + x1) / 2, top + 96), message, theme.metric("font_ui"),
+            canvas.text(((x0 + x1) / 2, top + theme.px(96)), message, theme.metric("font_ui"),
                         theme.color("text_dim"), anchor="mm")
             hint = "Enter — выполнить как команду"
-            canvas.text(((x0 + x1) / 2, top + 120), hint, theme.metric("font_small"),
+            canvas.text(((x0 + x1) / 2, top + theme.px(120)), hint, theme.metric("font_small"),
                         theme.color("text_faint"), anchor="mm")
             ctx.hit((x0, top, x1, bottom), "menu.run", None, hits=layer)
             return
@@ -134,25 +142,29 @@ class AppMenu:
         for row in range(first, min(count, first + visible_rows)):
             app = apps[row]
             y = top + (row - first) * row_h
-            box = (x0, y, x1, y + row_h - 6)
+            box = (x0, y, x1, y + row_h - theme.px(6))
             selected = row == state.menu_index
             hovered = _hover(ctx, "menu.row", row)
             if selected or hovered:
                 if selected:
-                    canvas.rounded(box, 12, theme.with_alpha("text", 22))
+                    canvas.rounded(box, theme.px(12), theme.with_alpha("text", 22))
                 else:
-                    canvas.rounded(box, 12, theme.with_alpha("text", 12))
+                    canvas.rounded(box, theme.px(12), theme.with_alpha("text", 12))
             if selected:
-                canvas.rounded((box[0], box[1] + 8, box[0] + 3, box[3] - 8), 2,
-                               theme.color("accent"))
-            self._render_app_icon(canvas, app, box[0] + 14, (box[1] + box[3]) / 2)
-            text_x = box[0] + 14 + 34 + 12
-            canvas.ellipsized((text_x, box[1] + 14), app.name, theme.metric("font_ui"),
+                canvas.rounded((box[0], box[1] + theme.px(8), box[0] + 3, box[3] - theme.px(8)),
+                               2, theme.color("accent"))
+            icon_box = theme.px(34)
+            self._render_app_icon(canvas, app, box[0] + theme.px(14), (box[1] + box[3]) / 2)
+            text_x = box[0] + theme.px(14) + icon_box + theme.px(12)
+            name_y = box[1] + theme.px(10)
+            canvas.ellipsized((text_x, name_y), app.name, theme.metric("font_ui"),
                               theme.color("text") if (selected or hovered) else theme.color("text"),
                               x1 - text_x - 90, bold=selected)
             if app.comment:
-                canvas.ellipsized((text_x, box[1] + 32), app.comment,
-                                  theme.metric("font_small") - 1, theme.color("text_faint"),
+                canvas.ellipsized((text_x, name_y + theme.metric("font_ui") + theme.px(6)),
+                                  app.comment,
+                                  max(9, theme.metric("font_small") - 1),
+                                  theme.color("text_faint"),
                                   x1 - text_x - 24)
             ctx.hit(box, "menu.row", row, hits=layer)
 
@@ -164,10 +176,12 @@ class AppMenu:
 
     def _render_app_icon(self, canvas, app, x, cy):
         theme = self.ctx.theme
-        size = 34
+        size = theme.px(34)
         box = (x, cy - size / 2, x + size, cy + size / 2)
-        canvas.rounded(box, 10, theme.with_alpha("text", 18 if theme.mode == "dark" else 22))
-        canvas.icon(icons.resolve(app.icon), x + 7, cy - size / 2 + 7, size - 14,
+        canvas.rounded(box, theme.px(10),
+                       theme.with_alpha("text", 18 if theme.mode == "dark" else 22))
+        inset = theme.px(7)
+        canvas.icon(icons.resolve(app.icon), x + inset, cy - size / 2 + inset, size - inset * 2,
                     theme.color("accent"), 1.8)
 
     # --- режим команды ---------------------------------------------------
@@ -176,26 +190,27 @@ class AppMenu:
         theme = ctx.theme
         state = ctx.state
         state.menu_rows = [{"kind": "action", "action": "menu.run"}]
-        canvas.icon("terminal", x0 + 6, top + 8, 26, theme.color("accent"), 1.9)
-        canvas.text((x0 + 44, top + 12), "Выполнить команду оболочки",
+        canvas.icon("terminal", x0 + theme.px(6), top + theme.px(8), theme.px(26),
+                    theme.color("accent"), 1.9)
+        canvas.text((x0 + theme.px(44), top + theme.px(10)), "Выполнить команду оболочки",
                     theme.metric("font_ui"), theme.color("text"), bold=True)
-        canvas.text((x0 + 44, top + 34),
+        canvas.text((x0 + theme.px(44), top + theme.px(10) + theme.metric("font_ui") + theme.px(8)),
                     "Полный путь не нужен: ищется в PATH. Enter — запуск, Esc — отмена.",
                     theme.metric("font_small"), theme.color("text_faint"))
         cmd = state.menu_query.strip()
         preview = cmd or "например: foot, mpv, c-os-app-center"
         color = theme.color("text") if cmd else theme.color("text_faint")
-        box = (x0, top + 70, x1, top + 112)
-        canvas.rounded(box, 10, theme.color("surface_sunken"))
-        canvas.text((box[0] + 14, (box[1] + box[3]) / 2), preview,
+        box = (x0, top + theme.px(70), x1, top + theme.px(112))
+        canvas.rounded(box, theme.px(10), theme.color("surface_sunken"))
+        canvas.text((box[0] + theme.px(14), (box[1] + box[3]) / 2), preview,
                     theme.metric("font_ui") + 1, color, anchor="lm")
         if cmd:
-            run_box = (x0, top + 124, x0 + 160, top + 164)
+            run_box = (x0, top + theme.px(124), x0 + theme.px(160), top + theme.px(164))
             widgets.pill(canvas, run_box, theme, "Запустить", icon="check",
                          accent=True, hovered=True)
             ctx.hit(run_box, "menu.run", None, hits=layer)
         hint = "Shift+Tab — вернуться к приложениям"
-        canvas.text((x0, top + 184), hint, theme.metric("font_small"),
+        canvas.text((x0, top + theme.px(184)), hint, theme.metric("font_small"),
                     theme.color("text_faint"))
 
     # --- нижняя строка ---------------------------------------------------
@@ -203,43 +218,43 @@ class AppMenu:
         ctx = self.ctx
         theme = ctx.theme
         state = ctx.state
-        canvas.separator(x0, y0 - 6, x1, theme)
+        canvas.separator(x0, y0 - theme.px(6), x1, theme)
 
         # Категории
         categories = ["Все"] + ctx.apps.categories()
         cursor = x0
         size = theme.metric("font_small")
         for category in categories:
-            width = canvas.text_width(category, size, True) + 18
-            if cursor + width > x1 - 210:
+            width = canvas.text_width(category, size, True) + theme.px(18)
+            if cursor + width > x1 - theme.px(210):
                 break
             box = (cursor, y0, cursor + width, y1)
             active = (category == state.menu_category) and not state.menu_query
             if active:
-                canvas.rounded(box, 12, theme.with_alpha("text", 26))
+                canvas.rounded(box, theme.px(12), theme.with_alpha("text", 26))
             elif _hover(ctx, "menu.category", category):
-                canvas.rounded(box, 12, theme.with_alpha("text", 12))
+                canvas.rounded(box, theme.px(12), theme.with_alpha("text", 12))
             canvas.text(((box[0] + box[2]) / 2, (y0 + y1) / 2), category, size,
                         theme.color("text") if active else theme.color("text_dim"),
                         bold=active, anchor="mm")
             ctx.hit(box, "menu.category", category, hits=layer)
-            cursor += width + 4
+            cursor += width + theme.px(4)
 
         # Питание — только реально поддерживаемые действия.
         actions = {action: supported for action, _l, _i, supported, _h
                    in ctx.actions.power_actions()}
-        size = 18
+        size = theme.px(18)
         right = x1
         for icon, label, action in reversed(POWER_ITEMS):
-            box_w = 34
+            box_w = theme.px(34)
             box = (right - box_w, y0, right, y1)
             supported = actions.get(action, False)
             hovered = _hover(ctx, "power", action) and supported
             if hovered:
                 if action in ("shutdown", "reboot"):
-                    canvas.rounded(box, 10, theme.with_alpha("danger", 60))
+                    canvas.rounded(box, theme.px(10), theme.with_alpha("danger", 60))
                 else:
-                    canvas.rounded(box, 10, theme.with_alpha("text", 18))
+                    canvas.rounded(box, theme.px(10), theme.with_alpha("text", 18))
             color = theme.color("text") if supported else theme.with_alpha("text", 60)
             canvas.icon(icon, right - box_w / 2 - size / 2, (y0 + y1) / 2 - size / 2,
                         size, color, 1.8)
@@ -247,16 +262,17 @@ class AppMenu:
                 ctx.hit(box, "power", action, hits=layer)
             else:
                 ctx.hit(box, "power.unsupported", (action, label), hits=layer)
-            right -= box_w + 2
+            right -= box_w + theme.px(2)
 
         # Кнопка настроек
-        settings_w = 92
-        box = (right - settings_w, y0, right, y1)
+        settings_w = theme.px(20) + canvas.text_width("Настройки", theme.metric("font_small"))
+        box = (right - settings_w - theme.px(8), y0, right, y1)
         if _hover(ctx, "settings.open", None):
-            canvas.rounded(box, 10, theme.with_alpha("text", 12))
-        canvas.icon("settings", box[0] + 6, (y0 + y1) / 2 - 8, 16,
+            canvas.rounded(box, theme.px(10), theme.with_alpha("text", 12))
+        icon_sz = theme.px(16)
+        canvas.icon("settings", box[0] + theme.px(6), (y0 + y1) / 2 - icon_sz / 2, icon_sz,
                     theme.color("text_dim"), 1.8)
-        canvas.text((box[0] + 28, (y0 + y1) / 2), "Настройки",
+        canvas.text((box[0] + theme.px(6) + icon_sz + theme.px(6), (y0 + y1) / 2), "Настройки",
                     theme.metric("font_small"), theme.color("text_dim"), anchor="lm")
         ctx.hit(box, "settings.open", None, hits=layer)
 

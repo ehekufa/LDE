@@ -51,6 +51,45 @@ class CanvasTests(unittest.TestCase):
         for line in lines:
             self.assertLessEqual(fonts.text_width(line, 14), 110)
 
+    def test_rounded_corners_are_antialiased(self):
+        """Угол скругления должен содержать полупрозрачные пиксели.
+
+        Именно этого не хватало «пиксельному» рендеру: резкая дуга даёт
+        лесенку из 0 и 255 без промежуточных значений.
+        """
+        canvas = Canvas.create(80, 80, fill=(0, 0, 0, 255))
+        canvas.rounded((10, 10, 70, 70), 20, (255, 255, 255, 255))
+        alphas = {canvas.image.getpixel((x, 10))[0] for x in range(8, 34)}
+        partial = [v for v in alphas if 20 < v < 235]
+        self.assertGreaterEqual(len(partial), 3, f"нет сглаживания: {sorted(alphas)}")
+        # Внутри угла пиксель остаётся фоном: скругление действительно срезает.
+        self.assertLess(canvas.image.getpixel((12, 12))[0], 60)
+        # Далеко от угла — чистый цвет, без «мыла» по всему прямоугольнику.
+        self.assertEqual(canvas.image.getpixel((40, 40))[0], 255)
+
+    def test_rounded_outline_is_hollow(self):
+        canvas = Canvas.create(80, 80, fill=(0, 0, 0, 255))
+        canvas.rounded((10, 10, 70, 70), 18, (255, 255, 255, 255), width=2)
+        self.assertEqual(canvas.image.getpixel((40, 10))[0], 255)   # верхняя грань
+        self.assertLess(canvas.image.getpixel((40, 40))[0], 40)     # внутри пусто
+        self.assertLess(canvas.image.getpixel((40, 30))[0], 40)     # и ниже грани
+
+    def test_line_and_ellipse_are_antialiased(self):
+        canvas = Canvas.create(80, 80)
+        canvas.line([(10, 40), (70, 40)], (255, 255, 255, 255), 3)
+        canvas.ellipse((20, 20, 60, 60), (255, 255, 255, 255), width=2)
+        values = [canvas.image.getpixel((40, y))[3] for y in range(36, 44)]
+        self.assertTrue(any(0 < v < 255 for v in values), f"нет сглаживания: {values}")
+
+    def test_paste_rounded_hides_corners(self):
+        from PIL import Image
+
+        canvas = Canvas.create(60, 60, fill=(0, 0, 0, 255))
+        canvas.paste_rounded(Image.new("RGBA", (40, 30), (255, 0, 0, 255)),
+                             (10, 15, 50, 45), 8)
+        self.assertEqual(canvas.image.getpixel((30, 30))[:3], (255, 0, 0))
+        self.assertEqual(canvas.image.getpixel((11, 16))[:3], (0, 0, 0))
+
     def test_soft_shadow_stays_in_bounds(self):
         canvas = Canvas.create(100, 100)
         canvas.soft_shadow((20, 20, 80, 80), 10, (0, 0, 0, 200), 12, 4)

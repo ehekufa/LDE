@@ -46,22 +46,24 @@ class Panel:
         canvas.line([(x0, edge_y), (x1, edge_y)], theme.color("border_strong"), 1)
 
         pad = theme.metric("panel_pad")
-        btn = h - 12
+        btn = h - theme.px(12)
         row_y0, row_y1 = cy - btn / 2, cy + btn / 2
         layer = hits if hits is not None else ctx.hits
 
         cursor = x0 + pad
         # --- логотип / меню ---------------------------------------------
-        logo_box = (cursor, row_y0, cursor + btn + 26, row_y1)
+        logo_box = (cursor, row_y0, cursor + btn + theme.px(26), row_y1)
         widgets.button_bg(canvas, logo_box, theme,
                           hovered=_is_hovered(ctx, "menu.toggle", None),
                           active=state.overlay == "appmenu",
                           radius=btn / 2)
-        canvas.icon("logo", cursor + 7, cy - 9, 18, theme.color("accent"), 2.1)
-        canvas.text((cursor + 29, cy), "LDE", theme.metric("font_ui"),
+        icon_size = theme.px(18)
+        canvas.icon("logo", cursor + theme.px(7), cy - icon_size / 2, icon_size,
+                    theme.color("accent"), 2.1)
+        canvas.text((cursor + theme.px(29), cy), "LDE", theme.metric("font_ui"),
                     theme.color("text"), bold=True, anchor="lm")
         ctx.hit(logo_box, "menu.toggle", None, hits=layer)
-        cursor += btn + 26 + 8
+        cursor += btn + theme.px(26) + theme.px(8)
 
         # --- индикаторы рабочих столов -----------------------------------
         cursor = self._render_workspaces(canvas, layer, cursor, row_y0, row_y1, cy)
@@ -88,46 +90,46 @@ class Panel:
             canvas.text((x + 6, cy), label, theme.metric("font_small"),
                         theme.color("text_faint"), anchor="lm")
             return x + 6 + canvas.text_width(label, theme.metric("font_small")) + 8
-        max_item = 210
-        gap = 6
+        max_item = theme.px(210)
         remaining = right_limit - x
-        visible = max(1, int(remaining // 150))
+        visible = max(1, int(remaining // theme.px(150)))
         windows = state.windows[:visible]
         for window in windows:
             show_title = ctx.settings.get("behavior", "show_window_titles")
-            icon_size = 18
+            icon_size = theme.px(18)
             text = window.get("title", "") if show_title else ""
-            width = min(max_item, 44 + (canvas.text_width(text, theme.metric("font_small")) + 22
-                                        if text else 0))
+            width = min(max_item, theme.px(44) + (canvas.text_width(text, theme.metric("font_small")) + theme.px(22)
+                                                  if text else 0))
             if x + width > right_limit:
                 break
             box = (x, y0, x + width, y1)
             focused = window.get("focused")
             if _is_hovered(ctx, "win.focus", window["id"]):
-                widgets.button_bg(canvas, box, theme, hovered=True, radius=8)
+                widgets.button_bg(canvas, box, theme, hovered=True, radius=theme.px(8))
             elif focused:
-                canvas.rounded(box, 8, theme.color("surface_raised"))
-                canvas.rounded((box[0], box[1] + 4, box[0] + 3, box[3] - 4), 2,
+                canvas.rounded(box, theme.px(8), theme.color("surface_raised"))
+                canvas.rounded((box[0], box[1] + theme.px(4), box[0] + theme.px(3), box[3] - theme.px(4)), 2,
                                theme.color("accent"))
             icon_name = icons.resolve(window.get("app_id") or window.get("title", ""))
-            canvas.icon(icon_name, x + 10, cy - icon_size / 2, icon_size,
+            canvas.icon(icon_name, x + theme.px(10), cy - icon_size / 2, icon_size,
                         theme.color("text") if focused else theme.color("text_dim"), 1.8)
             if text:
-                canvas.ellipsized((x + 10 + icon_size + 8, cy), text,
+                canvas.ellipsized((x + theme.px(10) + icon_size + theme.px(8), cy), text,
                                   theme.metric("font_small"),
                                   theme.color("text") if focused else theme.color("text_dim"),
-                                  width - icon_size - 30, anchor="lm")
+                                  width - icon_size - theme.px(30), anchor="lm")
             # Крестик появляется при наведении — но всегда доступен клавиатуре.
             if _is_hovered(ctx, "win.focus", window["id"]):
-                close_box = (x + width - 26, cy - 10, x + width - 6, cy + 10)
-                widgets.button_bg(canvas, close_box, theme, hovered=True, radius=10)
-                canvas.icon("close", close_box[0] + 3, close_box[1] + 3, 14,
+                close_box = (x + width - theme.px(26), cy - theme.px(10),
+                             x + width - theme.px(6), cy + theme.px(10))
+                widgets.button_bg(canvas, close_box, theme, hovered=True, radius=theme.px(10))
+                canvas.icon("close", close_box[0] + theme.px(3), close_box[1] + theme.px(3), theme.px(14),
                             theme.color("text"), 1.7)
                 ctx.hit(close_box, "win.close", window["id"], hits=layer)
-                ctx.hit((x, y0, x + width - 26, y1), "win.focus", window["id"], hits=layer)
+                ctx.hit((x, y0, x + width - theme.px(26), y1), "win.focus", window["id"], hits=layer)
             else:
                 ctx.hit(box, "win.focus", window["id"], hits=layer)
-            x += width + 6
+            x += width + theme.px(6)
         if len(state.windows) > len(windows):
             extra = len(state.windows) - len(windows)
             label = f"+{extra}"
@@ -148,16 +150,16 @@ class Panel:
         for index in range(count):
             number = index + 1
             label = str(number)
-            box_w = max(22, canvas.text_width(label, size, True) + 16)
-            box = (x, cy - 13, x + box_w, cy + 13)
+            box_w = max(theme.px(22), canvas.text_width(label, size, True) + theme.px(16))
+            box = (x, cy - theme.px(13), x + box_w, cy + theme.px(13))
             active = number == state.current_workspace
             hovered = _is_hovered(ctx, "ws.focus", number)
             if active:
-                canvas.rounded(box, 8, theme.color("accent"))
+                canvas.rounded(box, theme.px(8), theme.color("accent"))
                 canvas.text(((box[0] + box[2]) / 2, cy), label, size,
                             theme.on_accent(), bold=True, anchor="mm")
             elif hovered:
-                canvas.rounded(box, 8, theme.color("surface_hover"))
+                canvas.rounded(box, theme.px(8), theme.color("surface_hover"))
                 canvas.text(((box[0] + box[2]) / 2, cy), label, size,
                             theme.color("text"), anchor="mm")
             else:
@@ -165,9 +167,10 @@ class Panel:
                 canvas.text(((box[0] + box[2]) / 2, cy), label, size,
                             color, anchor="mm")
             ctx.hit(box, "ws.focus", number, cursor="pointer", hits=layer)
-            x += box_w + 4
-        canvas.line([(x + 3, cy - 9), (x + 3, cy + 9)], theme.color("border_strong"), 1)
-        return x + 12
+            x += box_w + theme.px(4)
+        canvas.line([(x + theme.px(3), cy - theme.px(9)), (x + theme.px(3), cy + theme.px(9))],
+                    theme.color("border_strong"), 1)
+        return x + theme.px(12)
 
     # --- правые индикаторы ----------------------------------------------
     def _indicators_width(self) -> int:
@@ -176,9 +179,9 @@ class Panel:
         del panel
         width = 0
         if self.ctx.settings.get("panel", "show_indicators"):
-            width += 4 * (theme.metric("panel_height") - 12) + 16
+            width += 4 * (theme.metric("panel_height") - theme.px(12)) + theme.px(16)
         if self.ctx.settings.get("panel", "show_clock"):
-            width += 120
+            width += theme.px(120)
         return width + theme.metric("panel_pad")
 
     def _render_indicators(self, canvas, layer, right, y0, y1, cy):
@@ -198,11 +201,11 @@ class Panel:
             fg = color or (theme.color("text_dim") if dim else theme.color("text"))
             canvas.icon(icon, right - btn / 2 - size / 2, cy - size / 2, size, fg, 1.9)
             if badge_text:
-                canvas.text((right - btn / 2 + 9, cy + 1), badge_text,
-                            theme.metric("font_small") - 4, theme.color("text_dim"),
+                canvas.text((right - btn / 2 + theme.px(9), cy + 1), badge_text,
+                            max(8, theme.metric("font_small") - 4), theme.color("text_dim"),
                             anchor="mm")
             ctx.hit(box, action, data, hits=layer)
-            right -= btn + 2
+            right -= btn + theme.px(2)
 
         if ctx.settings.get("panel", "show_indicators"):
             indicators = state.indicators or {}
@@ -233,17 +236,17 @@ class Panel:
 
         if ctx.settings.get("panel", "show_clock"):
             text = self._clock_text()
-            width = max(74, canvas.text_width(text, theme.metric("font_ui"), True) + 26)
+            width = max(theme.px(74), canvas.text_width(text, theme.metric("font_ui"), True) + theme.px(26))
             box = (right - width, y0, right, y1)
             if _is_hovered(ctx, "calendar.toggle", None) or state.overlay == "calendar":
                 widgets.button_bg(canvas, box, theme, hovered=True, radius=btn / 2)
-            canvas.text(((box[0] + box[2]) / 2, cy - 6), text,
+            canvas.text(((box[0] + box[2]) / 2, cy - theme.px(6)), text,
                         theme.metric("font_ui"), theme.color("text"),
                         bold=True, anchor="mm")
-            canvas.text(((box[0] + box[2]) / 2, cy + 9), self._date_text(),
+            canvas.text(((box[0] + box[2]) / 2, cy + theme.px(9)), self._date_text(),
                         theme.metric("font_small") - 1, theme.color("text_dim"), anchor="mm")
             ctx.hit(box, "calendar.toggle", None, hits=layer)
-            right -= width + 2
+            right -= width + theme.px(2)
 
     def _clock_text(self) -> str:
         now = self.ctx.state.now

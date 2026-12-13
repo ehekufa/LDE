@@ -11,6 +11,15 @@ from lde.render.canvas import Canvas
 from lde.shell import wallpaper
 from lde.theme import ACCENTS, WALLPAPERS
 
+# Вертикальный ритм панели в логических пикселях. GAPS — «воздух» между
+# блоками (его можно сжать), FIXED — сами элементы (ползунки, переключатель,
+# кнопки: их высота задаётся содержимым и не сжимается).
+_GAPS = (58, 4, 40, 38, 66, 12)
+_FIXED = (56, 56, 34, 36)
+# Высота ползунка, под которым показано пояснение «почему недоступно».
+_SLIDER_DETAIL_EXTRA = 14
+_BLOCKS_TOTAL = sum(_GAPS) + sum(_FIXED)
+
 
 class QuickSettings:
     KEY = "quick"
@@ -22,7 +31,9 @@ class QuickSettings:
         theme = self.ctx.theme
         w = theme.metric("quick_width")
         margin = theme.metric("panel_height") + 8
-        h = 470
+        # Высота = сумма блоков в логических пикселях × масштаб. Если экран
+        # ниже, карточка всё равно влезает: интервалы сжимаются (см. render).
+        h = theme.px(16) * 2 + theme.px(_BLOCKS_TOTAL)
         x1 = width - 12
         x0 = x1 - w
         if self.ctx.settings.get("panel", "position") == "top":
@@ -38,35 +49,49 @@ class QuickSettings:
         layer = hits if hits is not None else ctx.hits
         x0, y0, x1, y1 = [int(v) for v in box]
         radius = theme.metric("radius_large")
-        pad = 16
+        # Локальный коэффициент «влезания»: на низком экране содержимое
+        # панели уменьшается целиком (и отступы, и шрифты), а не наезжает
+        # друг на друга. При обычном размере коэффициент равен 1.
+        indicators = state.indicators or {}
+        volume = indicators.get("volume")
+        brightness = indicators.get("brightness")
+        volume_ready = bool(volume and volume.available)
+        brightness_ready = bool(brightness and brightness.available)
+        needed = theme.px(_BLOCKS_TOTAL + 32) + sum(
+            theme.px(_SLIDER_DETAIL_EXTRA)
+            for ready in (volume_ready, brightness_ready) if not ready)
+        fit = max(0.6, min(1.0, (y1 - y0) / max(1, needed)))
+        self._fit = fit
+        P = lambda value: int(round(theme.px(value) * fit))  # noqa: E731
+        T = lambda name: max(9, int(round(theme.metric(name) * fit)))  # noqa: E731
+        pad = P(16)
 
         canvas.soft_shadow((x0, y0, x1, y1), radius, theme.color("shadow"), 22, 8)
         canvas.glass((x0, y0, x1, y1), theme, radius)
 
-        indicators = state.indicators or {}
         # --- шапка: хост и питание ---
-        canvas.text((x0 + pad, y0 + pad + 4), _host(), theme.metric("font_title"),
+        canvas.text((x0 + pad, y0 + pad + P(4)), _host(), T("font_title"),
                     theme.color("text"), bold=True)
-        canvas.text((x0 + pad, y0 + pad + 28), _session_line(), theme.metric("font_small"),
+        canvas.text((x0 + pad, y0 + pad + P(28)), _session_line(), T("font_small"),
                     theme.color("text_faint"))
 
-        power_x = x1 - pad - 30
+        power_x = x1 - pad - P(30)
         for icon, action, supported in _power_row(ctx):
-            btn = (power_x, y0 + pad, power_x + 30, y0 + pad + 30)
+            btn = (power_x, y0 + pad, power_x + P(30), y0 + pad + P(30))
             hovered = _hover(ctx, "power", action) and supported
             if hovered:
-                canvas.rounded(btn, 10, theme.with_alpha("danger" if action in ("shutdown", "reboot") else "text", 50))
+                canvas.rounded(btn, P(10), theme.with_alpha("danger" if action in ("shutdown", "reboot") else "text", 50))
             color = theme.color("text") if supported else theme.with_alpha("text", 55)
-            canvas.icon(icon, btn[0] + 7, btn[1] + 7, 16, color, 1.8)
+            glyph = P(16)
+            canvas.icon(icon, btn[0] + P(7), btn[1] + P(7), glyph, color, 1.8)
             if supported:
                 ctx.hit(btn, "power", action, hits=layer)
             else:
                 ctx.hit(btn, "power.unsupported", (action, icon), hits=layer)
-            power_x -= 34
+            power_x -= P(34)
 
-        top = y0 + pad + 58
+        top = y0 + pad + P(58)
         # --- громкость ---
-        volume = indicators.get("volume")
         top = self._render_slider(canvas, layer, x0 + pad, x1 - pad, top,
                                   "Громкость", "volume",
                                   (volume.value or 0) / 100 if volume and volume.value is not None else 0.0,
@@ -74,7 +99,6 @@ class QuickSettings:
                                   detail=None if (volume and volume.available) else
                                   "pactl/wpctl не найдены")
         # --- яркость ---
-        brightness = indicators.get("brightness")
         top = self._render_slider(canvas, layer, x0 + pad, x1 - pad, top,
                                   "Яркость", "brightness",
                                   (brightness.value or 0) / 100 if brightness and brightness.value is not None else 0.5,
@@ -83,76 +107,86 @@ class QuickSettings:
                                   else "нет подсветки в /sys/class/backlight")
 
         # --- переключатели ---
-        top += 4
+        top += P(4)
         dark = ctx.settings.get("theme", "mode") == "dark"
-        row = (x0 + pad, top, x1 - pad, top + 34)
+        row = (x0 + pad, top, x1 - pad, top + P(34))
         widgets.toggle(canvas, row, theme, dark, "Тёмное оформление")
         ctx.hit(row, "theme.mode", "dark" if not dark else "light", hits=layer)
-        top += 40
+        top += P(40)
 
         # --- акценты ---
-        canvas.text((x0 + pad, top + 2), "Акцент", theme.metric("font_small"),
+        canvas.text((x0 + pad, top + P(2)), "Акцент", T("font_small"),
                     theme.color("text_dim"))
-        swatch = 26
+        swatch = P(26)
         sx = x1 - pad - swatch
         for name in reversed(list(ACCENTS)):
-            box_sw = (sx - swatch, top - 2, sx, top - 2 + swatch)
+            box_sw = (sx - swatch, top - P(2), sx, top - P(2) + swatch)
             active = ctx.settings.get("theme", "accent") == name
             canvas.circle((box_sw[0] + box_sw[2]) / 2, (box_sw[1] + box_sw[3]) / 2,
                           swatch / 2, (*ACCENTS[name][0], 255))
             if active:
                 canvas.circle((box_sw[0] + box_sw[2]) / 2, (box_sw[1] + box_sw[3]) / 2,
-                              swatch / 2 + 3, theme.color("text"), 2)
+                              swatch / 2 + P(4), theme.color("text"), 1.5)
             ctx.hit(box_sw, "theme.accent", name, hits=layer)
-            sx -= swatch + 8
-        top += 38
+            sx -= swatch + P(8)
+        top += P(38)
 
         # --- обои ---
-        canvas.text((x0 + pad, top + 2), "Обои", theme.metric("font_small"),
+        canvas.text((x0 + pad, top + P(2)), "Обои", T("font_small"),
                     theme.color("text_dim"))
-        thumb_w, thumb_h = 60, 34
+        thumb_w, thumb_h = P(60), P(34)
         tx = x1 - pad - thumb_w
         for name in reversed(WALLPAPERS):
-            box_th = (tx, top + 18, tx + thumb_w, top + 18 + thumb_h)
+            box_th = (tx, top + P(18), tx + thumb_w, top + P(18) + thumb_h)
             image = wallpaper.render(name, thumb_w, thumb_h,
                                      ctx.settings.get("theme", "mode") == "light")
-            canvas.paste(image, (box_th[0], box_th[1]))
             active = ctx.settings.get("theme", "wallpaper") == name
-            canvas.rounded(box_th, 8, theme.color("text") if active else theme.color("border"),
-                           width=2)
+            canvas.paste_rounded(image, box_th, P(8))
+            canvas.rounded(box_th, P(8), theme.color("text") if active else theme.color("border"),
+                           width=1.5)
             ctx.hit(box_th, "theme.wallpaper", name, hits=layer)
-            tx -= thumb_w + 8
-        top += 66
+            tx -= thumb_w + P(8)
+        top += P(66)
 
         # --- нижние кнопки ---
-        bottom = y1 - pad
-        settings_box = (x0 + pad, bottom - 36, x0 + pad + 128, bottom)
+        # Панель фиксированной высоты, поэтому низ считаем от последнего
+        # отрисованного элемента, а не от края: при масштабе 1.5× иначе
+        # кнопки наезжают на миниатюры обоев.
+        canvas.separator(x0 + pad, top, x1 - pad, theme)
+        bottom = top + P(12) + P(36)
+        settings_w = canvas.text_width("Настройки", T("font_small")) + P(46)
+        settings_box = (x0 + pad, bottom - P(36), x0 + pad + settings_w, bottom)
         widgets.pill(canvas, settings_box, theme, "Настройки", icon="settings",
                      hovered=_hover(ctx, "settings.open", None))
         ctx.hit(settings_box, "settings.open", None, hits=layer)
 
-        restart_box = (settings_box[2] + 8, bottom - 36, settings_box[2] + 8 + 112, bottom)
+        restart_w = canvas.text_width("Оболочка", T("font_small")) + P(46)
+        restart_box = (settings_box[2] + P(8), bottom - P(36),
+                       settings_box[2] + P(8) + restart_w, bottom)
         widgets.pill(canvas, restart_box, theme, "Оболочка", icon="refresh",
                      hovered=_hover(ctx, "shell.restart", None))
         ctx.hit(restart_box, "shell.restart", None, hits=layer)
 
         if not state.compositor_connected:
-            canvas.text(((x0 + x1) / 2, bottom - 52), "Sway не подключён: команды окон недоступны",
-                        theme.metric("font_small") - 1, theme.color("warn"), anchor="mm")
+            canvas.text(((x0 + x1) / 2, y1 - pad + P(6)),
+                        "Sway не подключён: команды окон недоступны",
+                        max(9, T("font_small") - 1), theme.color("warn"),
+                        anchor="mm")
 
     # --- ползунок с подписью --------------------------------------------
     def _render_slider(self, canvas, layer, x0, x1, top, label, target, value, available, detail=None):
         ctx = self.ctx
         theme = ctx.theme
+        P = theme.px
         size = theme.metric("font_small")
         color = theme.color("text") if available else theme.color("text_faint")
         canvas.icon("volume" if target == "volume" else "brightness",
-                    x0, top + 2, 16, color, 1.8)
-        canvas.text((x0 + 24, top + 2), label, size, color)
+                    x0, top + P(2), P(16), color, 1.8)
+        canvas.text((x0 + P(24), top + P(2)), label, size, color)
         percent = int(round(max(0.0, min(1.0, value)) * 100))
-        canvas.text((x1, top + 2), f"{percent}%", size,
+        canvas.text((x1, top + P(2)), f"{percent}%", size,
                     color if available else theme.color("text_faint"), anchor="ra")
-        slider_box = (x0, top + 24, x1, top + 44)
+        slider_box = (x0, top + P(24), x1, top + P(44))
         widgets.slider(canvas, slider_box, theme, value, enabled=available)
         if available:
             ctx.hit(slider_box, "slider.set", target, cursor="pointer", hits=layer)
@@ -162,10 +196,10 @@ class QuickSettings:
             ctx.hit(slider_box, "slider.unavailable", (target, detail),
                     cursor="not-allowed", hits=layer)
             if detail:
-                canvas.text((x0 + 24, top + 46), detail, size - 1,
+                canvas.text((x0 + P(24), top + P(46)), detail, size - 1,
                             theme.color("text_faint"))
-                return top + 70
-        return top + 56
+                return top + P(70)
+        return top + P(56)
 
 
 def _host() -> str:

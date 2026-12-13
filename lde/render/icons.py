@@ -69,13 +69,18 @@ def names() -> tuple[str, ...]:
     return _ICON_NAMES
 
 
-def _p(draw, points, color, width):
-    """Ломаная линия по точкам сетки."""
-    draw.line([(x, y) for x, y in points], fill=color, width=width, joint="curve")
+def _p(canvas, points, color, width):
+    """Ломаная линия по точкам сетки (сглаженная, через Canvas)."""
+    canvas.line([(x, y) for x, y in points], color, width)
 
 
 class IconPainter:
-    """Рисует иконку в квадрат (x, y, size) на Canvas."""
+    """Рисует иконку в квадрат (x, y, size) на Canvas.
+
+    Все примитивы идут через ``Canvas`` (субпиксельные маски), а не через
+    ``ImageDraw`` напрямую: поэтому тонкие линии иконок такие же гладкие, как
+    скругления панели, и одинаково выглядят при любом масштабе.
+    """
 
     def __init__(self, canvas, x, y, size, color, width=2.0):
         self.c = canvas
@@ -83,46 +88,44 @@ class IconPainter:
         self.y = y
         self.size = size
         self.color = color
-        self.w = max(1, int(round(width * size / GRID)))
+        self.width = float(width) * size / GRID
 
     def pt(self, gx, gy):
         return (self.x + gx / GRID * self.size, self.y + gy / GRID * self.size)
 
     def line(self, points, width=None):
-        w = width if width is not None else self.w
-        self.c.draw.line([self.pt(x, y) for x, y in points], fill=self.color,
-                         width=max(1, int(w)), joint="curve")
+        w = max(1.0, self.width if width is None else float(width) * self.size / GRID)
+        pts = [self.pt(x, y) for x, y in points]
+        self.c.line(pts, self.color, w)
 
     def circle(self, cx, cy, r, fill=None, width=None):
-        w = width if width is not None else self.w
+        w = max(1.0, self.width if width is None else float(width) * self.size / GRID)
         x0, y0 = self.pt(cx - r, cy - r)
         x1, y1 = self.pt(cx + r, cy + r)
-        self.c.draw.ellipse((x0, y0, x1, y1), outline=self.color,
-                            width=max(1, int(w)), fill=fill)
+        self.c.ellipse((x0, y0, x1, y1), self.color, width=w)
+        if fill:
+            self.disc(cx, cy, max(0.0, r - w * GRID / max(1e-6, self.size)), fill)
 
     def disc(self, cx, cy, r, color=None):
         x0, y0 = self.pt(cx - r, cy - r)
         x1, y1 = self.pt(cx + r, cy + r)
-        self.c.draw.ellipse((x0, y0, x1, y1), fill=color or self.color)
+        self.c.ellipse((x0, y0, x1, y1), color or self.color)
 
     def arc(self, cx, cy, r, start, end, width=None):
-        w = width if width is not None else self.w
+        w = max(1.0, self.width if width is None else float(width) * self.size / GRID)
         x0, y0 = self.pt(cx - r, cy - r)
         x1, y1 = self.pt(cx + r, cy + r)
-        self.c.draw.arc((x0, y0, x1, y1), start=start, end=end,
-                        fill=self.color, width=max(1, int(w)))
+        self.c.arc((x0, y0, x1, y1), start, end, self.color, w)
 
     def rrect(self, x0, y0, x1, y1, radius, fill=None, width=None):
-        w = width if width is not None else self.w
+        w = max(1.0, self.width if width is None else float(width) * self.size / GRID)
         a = self.pt(x0, y0)
         b = self.pt(x1, y1)
-        self.c.draw.rounded_rectangle(
-            (a[0], a[1], b[0], b[1]),
-            radius=radius / GRID * self.size,
-            outline=self.color,
-            width=max(1, int(w)) if fill is None else 0,
-            fill=fill,
-        )
+        if fill is None:
+            self.c.rounded((a[0], a[1], b[0], b[1]), radius / GRID * self.size,
+                           self.color, width=w)
+        else:
+            self.c.rounded((a[0], a[1], b[0], b[1]), radius / GRID * self.size, fill)
 
 
 def _logo(i: IconPainter):

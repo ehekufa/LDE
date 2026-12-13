@@ -153,6 +153,11 @@ class Context:
 
     def _do_settings_tab(self, section):
         self.state.settings_section = section
+        self.state.settings_scroll = 0
+        return True
+
+    def _do_settings_scroll(self, delta):
+        self.state.settings_scroll = max(0, self.state.settings_scroll + int(delta))
         return True
 
     def _do_settings_close(self, data=None):

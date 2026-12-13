@@ -68,6 +68,8 @@ def pill(canvas, box, theme, text, size=None, icon=None, active=False,
     """Кнопка-«пилюля» с необязательной иконкой. Возвращает ширину текста."""
     size = size or theme.metric("font_small")
     x0, y0, x1, y1 = box
+    padding = theme.px(padding)
+    gap = theme.px(gap)
     button_bg(canvas, box, theme, hovered, active, radius=(y1 - y0) / 2, accent=accent)
     fg = text_color or (theme.on_accent() if accent else theme.color("text"))
     cy = (y0 + y1) / 2
@@ -89,19 +91,20 @@ def toggle(canvas, box, theme, on: bool, label: str | None = None, size=None):
     """Переключатель с подписью справа."""
     size = size or theme.metric("font_ui")
     x0, y0, x1, y1 = box
-    track_w = 44
-    track_h = 24
+    track_w = theme.px(44)
+    track_h = theme.px(24)
     ty = (y0 + y1) / 2 - track_h / 2
     track = (x0, ty, x0 + track_w, ty + track_h)
     if on:
         canvas.accent_gradient(track, track_h / 2, theme)
     else:
         canvas.rounded(track, track_h / 2, theme.with_alpha("text", 40))
-    knob_r = track_h / 2 - 3
-    kx = x0 + track_w - knob_r - 3 if on else x0 + knob_r + 3
+    inset = theme.px(3)
+    knob_r = track_h / 2 - inset
+    kx = x0 + track_w - knob_r - inset if on else x0 + knob_r + inset
     canvas.circle(kx, ty + track_h / 2, knob_r, (255, 255, 255, 244))
     if label:
-        canvas.text((x0 + track_w + 12, (y0 + y1) / 2), label, size,
+        canvas.text((x0 + track_w + theme.px(12), (y0 + y1) / 2), label, size,
                     theme.color("text"), anchor="lm")
 
 
@@ -109,7 +112,8 @@ def slider(canvas, box, theme, value: float, enabled=True):
     """Горизонтальный ползунок 0..1 с точкой. Возвращает геометрию трека."""
     x0, y0, x1, y1 = box
     cy = (y0 + y1) / 2
-    h = 8
+    P = theme.px
+    h = P(8)
     track = (x0, cy - h / 2, x1, cy + h / 2)
     canvas.rounded(track, h / 2, theme.with_alpha("text", 38 if enabled else 18))
     value = max(0.0, min(1.0, value))
@@ -121,12 +125,13 @@ def slider(canvas, box, theme, value: float, enabled=True):
             canvas.rounded(filled, h / 2, theme.with_alpha("text", 34))
     if enabled:
         kx = x0 + (x1 - x0) * value
-        canvas.circle(kx, cy, 8.5, theme.color("surface_raised"))
-        canvas.circle(kx, cy, 8.5, theme.color("border_strong"), width=1)
-        canvas.circle(kx, cy, 4.5, theme.color("accent"))
+        knob = P(8.5)
+        canvas.circle(kx, cy, knob, theme.color("surface_raised"))
+        canvas.circle(kx, cy, knob, theme.color("border_strong"), width=1)
+        canvas.circle(kx, cy, knob * 0.53, theme.color("accent"))
     else:
         kx = x0 + (x1 - x0) * value
-        canvas.circle(kx, cy, 7.0, theme.with_alpha("text", 40))
+        canvas.circle(kx, cy, P(7), theme.with_alpha("text", 40))
     return track
 
 
@@ -135,7 +140,7 @@ def card(canvas, box, theme, title=None, subtitle=None, radius=None):
     radius = theme.metric("radius") if radius is None else radius
     canvas.glass(box, theme, radius)
     x0, y0, x1, y1 = box
-    pad = 16
+    pad = theme.px(16)
     inner_y = y0 + pad
     if title:
         canvas.text((x0 + pad, inner_y), title, theme.metric("font_title"),
@@ -156,7 +161,7 @@ def section_label(canvas, xy, theme, text):
 def icon_button(canvas, box, theme, icon, hovered=False, active=False, size=None,
                 color=None, tooltip_hint=False):
     x0, y0, x1, y1 = box
-    size = size or int(min(x1 - x0, y1 - y0) * 0.5)
+    size = size or int(min(x1 - x0, y1 - y0) * 0.55)
     radius = (y1 - y0) / 2
     button_bg(canvas, box, theme, hovered, active, radius=radius)
     fg = color or theme.color("text")

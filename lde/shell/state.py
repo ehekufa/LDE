@@ -47,6 +47,7 @@ class State:
 
         # Настройки: раздел и фокус.
         self.settings_section = "theme"
+        self.settings_scroll = 0
 
         # Короткие сообщения (toast).
         self.toast_text = ""

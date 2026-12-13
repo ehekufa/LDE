@@ -427,6 +427,38 @@ class LayoutTests(LdeTestCase):
         surface = next(s for s in desktop.surfaces() if s.key == "appmenu")
         self.assertLessEqual(surface.box[2], 1280)
 
+    def test_scale_15_on_small_screen_fits(self):
+        """Содержимое панелей не вылезает за карточку при масштабе 1.5×.
+
+        Ошибка была видна глазом: подписи наезжали на соседние строки, а
+        нижние кнопки быстрых настроек уезжали под край экрана.
+        """
+        for key in ("appmenu", "quick", "calendar", "settings"):
+            desktop = self.desktop(width=1024, height=600, theme={"scale": 1.5})
+            desktop.state.open_overlay(key)
+            desktop.render_frame()
+            surface = next(s for s in desktop.surfaces() if s.key == key)
+            x0, y0, x1, y1 = surface.box
+            self.assertGreaterEqual(x0, 0, key)
+            self.assertGreaterEqual(y0, 0, key)
+            self.assertLessEqual(x1, 1024, key)
+            self.assertLessEqual(y1, 600, key)
+
+    def test_settings_scroll_reaches_bottom(self):
+        """На низком экране настройки прокручиваются, а не обрезаются."""
+        desktop = self.desktop(width=1024, height=600, theme={"scale": 1.5})
+        desktop.state.open_overlay("settings")
+        first = desktop.render_frame()
+        for _ in range(12):
+            desktop.ctx.dispatch("settings.scroll", 1)
+        self.assertGreater(desktop.state.settings_scroll, 0)
+        scrolled = desktop.render_frame()
+        # Сравниваем область содержимого: панель сверху при прокрутке не меняется.
+        box = (300, 150, 700, 500)
+        self.assertNotEqual(first.image.crop(box).tobytes(),
+                            scrolled.image.crop(box).tobytes(),
+                            "прокрутка должна менять содержимое раздела")
+
 
 class InputRobustnessTests(LdeTestCase):
     def test_clicks_outside_overlay_close_it(self):

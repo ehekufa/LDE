@@ -242,7 +242,19 @@ class PreviewServer:
     # --- сервер ----------------------------------------------------------
     def start(self):
         handler = _make_handler(self)
-        self._server = ThreadingHTTPServer((self.host, self.port), handler)
+
+        class QuietServer(ThreadingHTTPServer):
+            """Сервер, который не печатает трейсбеки на обрыв соединения.
+
+            Браузер закрывает вкладку или отменяет запрос кадра — это штатная
+            ситуация для превью, а не ошибка сервера.
+            """
+
+            def handle_error(self, request, client_address):
+                if os.environ.get("LDE_PREVIEW_VERBOSE") == "1":
+                    super().handle_error(request, client_address)
+
+        self._server = QuietServer((self.host, self.port), handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
@@ -284,8 +296,13 @@ class PreviewServer:
 
     def scroll(self, x, y, dy):
         state = self.desktop.state
+        step = 1 if dy > 0 else -1
         if state.overlay == "appmenu":
-            self.desktop.ctx.dispatch("menu.scroll", 1 if dy > 0 else -1)
+            self.desktop.ctx.dispatch("menu.scroll", step)
+            self._bump()
+            return True
+        if state.overlay == "settings":
+            self.desktop.ctx.dispatch("settings.scroll", step)
             self._bump()
             return True
         return False

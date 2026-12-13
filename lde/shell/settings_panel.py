@@ -25,7 +25,6 @@ class SettingsPanel:
 
     def __init__(self, ctx):
         self.ctx = ctx
-        self.scroll = 0
 
     def rect(self, width, height):
         theme = self.ctx.theme
@@ -48,46 +47,57 @@ class SettingsPanel:
         canvas.soft_shadow((x0, y0, x1, y1), radius, theme.color("shadow"), 28, 10)
         canvas.glass((x0, y0, x1, y1), theme, radius)
 
-        pad = 18
+        pad = theme.px(18)
+        title_size = min(theme.metric("font_large"), theme.px(26))
+        sub_size = max(9, theme.metric("font_small") - (2 if theme.scale > 1.15 else 0))
         # Шапка
-        canvas.icon("settings", x0 + pad, y0 + pad, 22, theme.color("accent"), 2.0)
-        canvas.text((x0 + pad + 32, y0 + pad + 2), "LDE Настройки",
-                    theme.metric("font_large"), theme.color("text"), bold=True)
-        canvas.text((x0 + pad + 32, y0 + pad + 30),
+        head_icon = theme.px(22)
+        canvas.icon("settings", x0 + pad, y0 + pad, head_icon, theme.color("accent"), 2.0)
+        text_left = x0 + pad + head_icon + theme.px(10)
+        canvas.text((text_left, y0 + pad + theme.px(2)), "LDE Настройки",
+                    title_size, theme.color("text"), bold=True)
+        canvas.text((text_left, y0 + pad + theme.px(2) + title_size + theme.px(6)),
                     "Изменения применяются сразу и сохраняются в ~/.config/lde/settings.json",
-                    theme.metric("font_small"), theme.color("text_faint"))
-        close_box = (x1 - pad - 32, y0 + pad, x1 - pad, y0 + pad + 32)
+                    sub_size, theme.color("text_faint"))
+        close_size = max(theme.px(26), theme.px(32))
+        close_box = (x1 - pad - close_size, y0 + pad, x1 - pad, y0 + pad + close_size)
         if _hover(ctx, "settings.close", None):
-            canvas.rounded(close_box, 10, theme.with_alpha("text", 18))
-        canvas.icon("close", close_box[0] + 8, close_box[1] + 8, 16,
+            canvas.rounded(close_box, theme.px(10), theme.with_alpha("text", 18))
+        glyph = theme.px(16)
+        canvas.icon("close", (close_box[0] + close_box[2]) / 2 - glyph / 2,
+                    (close_box[1] + close_box[3]) / 2 - glyph / 2, glyph,
                     theme.color("text"), 2.0)
         ctx.hit(close_box, "settings.close", None, hits=layer)
-        canvas.separator(x0 + pad, y0 + pad + 56, x1 - pad, theme)
+        header_h = theme.px(2) + title_size + theme.px(6) + sub_size + theme.px(20)
+        side_top = y0 + pad + header_h
+        canvas.separator(x0 + pad, side_top - theme.px(10), x1 - pad, theme)
 
         # Слева — разделы
-        side_top = y0 + pad + 70
-        side_w = 168
+        side_w = theme.px(168)
+        row_h = theme.px(44)
         for index, (key, label, icon) in enumerate(SECTIONS):
-            row = (x0 + pad, side_top + index * 44, x0 + pad + side_w, side_top + index * 44 + 38)
+            row = (x0 + pad, side_top + index * row_h, x0 + pad + side_w,
+                   side_top + index * row_h + theme.px(38))
             active = state.settings_section == key
             if active:
-                canvas.rounded(row, 11, theme.with_alpha("text", 24))
-                canvas.rounded((row[0], row[1] + 8, row[0] + 3, row[3] - 8), 2,
-                               theme.color("accent"))
+                canvas.rounded(row, theme.px(11), theme.with_alpha("text", 24))
+                canvas.rounded((row[0], row[1] + theme.px(8), row[0] + 3,
+                                row[3] - theme.px(8)), 2, theme.color("accent"))
             elif _hover(ctx, "settings.tab", key):
-                canvas.rounded(row, 11, theme.with_alpha("text", 12))
-            canvas.icon(icon, row[0] + 12, (row[1] + row[3]) / 2 - 9, 18,
-                        theme.color("text") if active else theme.color("text_dim"), 1.9)
-            canvas.text((row[0] + 40, (row[1] + row[3]) / 2), label,
+                canvas.rounded(row, theme.px(11), theme.with_alpha("text", 12))
+            tab_icon = theme.px(18)
+            canvas.icon(icon, row[0] + theme.px(12), (row[1] + row[3]) / 2 - tab_icon / 2,
+                        tab_icon, theme.color("text") if active else theme.color("text_dim"), 1.9)
+            canvas.text((row[0] + theme.px(40), (row[1] + row[3]) / 2), label,
                         theme.metric("font_ui"),
                         theme.color("text") if active else theme.color("text_dim"),
                         bold=active, anchor="lm")
             ctx.hit(row, "settings.tab", key, hits=layer)
 
         # Справа — содержимое
-        content_x0 = x0 + pad + side_w + 18
+        content_x0 = x0 + pad + side_w + theme.px(18)
         content_x1 = x1 - pad
-        content_top = y0 + pad + 70
+        content_top = side_top
         content_bottom = y1 - pad
         renderer = {
             "theme": self._render_theme,
@@ -96,91 +106,125 @@ class SettingsPanel:
             "system": self._render_system,
         }.get(state.settings_section, self._render_theme)
 
-        # Содержимое рисуется в отдельный слой и обрезается по области:
-        # длинные разделы не вылезают за карточку.
+        # Содержимое рисуется в отдельный слой высокого размера и сдвигается
+        # по вертикали: длинный раздел прокручивается колесом мыши, а не
+        # обрезается краем карточки (важно при масштабе 1.5×).
         content_w = max(1, content_x1 - content_x0)
-        content_h = max(1, content_bottom - content_top)
-        inner = Canvas.create(content_w, content_h)
-        inner_hits = _OffsetHits(layer, content_x0, content_top)
-        renderer(inner, inner_hits, 0, 0, content_w, content_h)
-        canvas.paste(inner.image, (content_x0, content_top))
-        layer.hits.extend(inner_hits.pending)
+        view_h = max(1, content_bottom - content_top)
+        tall = Canvas.create(content_w, view_h * 3)
+        inner_hits = _OffsetHits(layer, content_x0 - 0, content_top)
+        renderer(tall, inner_hits, 0, 0, content_w, view_h * 3)
+        content_size = self._content_height(state.settings_section, content_w)
+        max_scroll = max(0, content_size - view_h)
+        # Прокрутка живёт в состоянии: её двигают колесо мыши, стрелки и кнопки.
+        step = max(1, theme.px(40))
+        state.settings_scroll = max(0, min(int(state.settings_scroll),
+                                           (max_scroll + step - 1) // step))
+        offset = int(state.settings_scroll * theme.px(40))
+        source = tall.image.crop((0, offset, content_w, offset + view_h))
+        canvas.paste(source, (content_x0, content_top))
+        for hit in inner_hits.pending:
+            hit.y0 -= offset
+            hit.y1 -= offset
+        layer.hits.extend(h for h in inner_hits.pending if h.y1 > content_top)
+        if max_scroll > 0:
+            track = (x1 - theme.px(6), content_top, x1 - theme.px(2), content_bottom)
+            from lde.render import widgets as _widgets
+
+            _widgets.scrollbar(canvas, track, theme,
+                               offset / max_scroll,
+                               view_h / content_size, view_h / content_size)
+
+    def _content_height(self, section, width) -> int:
+        """Оценка высоты раздела — нужна, чтобы знать предел прокрутки."""
+        theme = self.ctx.theme
+        P = theme.px
+        unit = theme.metric("font_ui")
+        if section == "theme":
+            return P(22) + unit + P(58) + P(88) + P(24) + P(52) + P(24) \
+                + P(56) + P(34) + P(22) + P(38) + P(80)
+        if section == "panel":
+            return 4 * (P(24) + P(26)) + 3 * P(60) + 2 * P(50) + P(160)
+        if section == "behavior":
+            return P(26) + P(68) + P(26) + 2 * P(60) + P(24) + 6 * P(26) + P(40)
+        return P(26) + 6 * P(44) + P(26) + P(60) + P(26) + P(68) + P(40)
 
     # --- Оформление ------------------------------------------------------
     def _render_theme(self, canvas, layer, x0, top, x1, bottom):
         ctx = self.ctx
         theme = ctx.theme
+        P = theme.px
         size = theme.metric("font_ui")
         y = top
 
         widgets.section_label(canvas, (x0, y), theme, "Тема")
-        y += 22
+        y += P(22)
         mode = ctx.settings.get("theme", "mode")
         for index, (value, label, icon) in enumerate(
                 (("dark", "Тёмная", "moon"), ("light", "Светлая", "sun"))):
-            box = (x0 + index * 152, y, x0 + index * 152 + 142, y + 74)
+            mode_h = theme.metric("font_ui") + P(58)
+            box = (x0 + index * P(152), y, x0 + index * P(152) + P(142), y + mode_h)
             active = mode == value
-            canvas.rounded(box, 14, theme.color("surface_raised"))
+            canvas.rounded(box, P(14), theme.color("surface_raised"))
             if active:
-                canvas.rounded(box, 14, theme.color("accent"), width=2)
-            preview = (box[0] + 12, box[1] + 12, box[2] - 12, box[1] + 44)
+                canvas.rounded(box, P(14), theme.color("accent"), width=2)
+            preview = (box[0] + P(12), box[1] + P(12), box[2] - P(12), box[3] - P(34))
             if value == "dark":
-                canvas.rounded(preview, 8, (22, 26, 37, 255))
-                canvas.rounded((preview[0] + 6, preview[1] + 6, preview[0] + 34, preview[3] - 6),
+                canvas.rounded(preview, P(8), (22, 26, 37, 255))
+                canvas.rounded((preview[0] + P(6), preview[1] + P(6), preview[0] + P(34), preview[3] - P(6)),
                                5, (86, 118, 236, 255))
             else:
-                canvas.rounded(preview, 8, (244, 246, 251, 255))
-                canvas.rounded((preview[0] + 6, preview[1] + 6, preview[0] + 34, preview[3] - 6),
+                canvas.rounded(preview, P(8), (244, 246, 251, 255))
+                canvas.rounded((preview[0] + P(6), preview[1] + P(6), preview[0] + P(34), preview[3] - P(6)),
                                5, (86, 118, 236, 255))
-            canvas.text((box[0] + 14, box[3] - 18), label, size,
+            canvas.text((box[0] + P(14), box[3] - P(16)), label, size,
                         theme.color("text"), anchor="lm")
             if active:
-                canvas.circle(box[2] - 18, box[1] + 18, 9, theme.color("accent"))
-                canvas.icon("check", box[2] - 25, box[1] + 11, 14,
+                canvas.circle(box[2] - P(16), box[1] + P(16), P(9), theme.color("accent"))
+                canvas.icon("check", box[2] - P(23), box[1] + P(9), P(14),
                             theme.on_accent(), 2.2)
             ctx.hit(box, "theme.mode", value, hits=layer)
-        y += 88
+        y += P(88)
 
         widgets.section_label(canvas, (x0, y), theme, "Акцентный цвет")
-        y += 24
+        y += P(24)
         for index, (name, _label) in enumerate(_accent_list()):
-            box = (x0 + index * 46, y, x0 + index * 46 + 38, y + 38)
-            canvas.circle((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 15,
+            box = (x0 + index * P(46), y, x0 + index * P(46) + P(38), y + P(38))
+            canvas.circle((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, P(15),
                           (*ACCENTS[name][0], 255))
-            canvas.circle((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 15,
+            canvas.circle((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, P(15),
                           (*ACCENTS[name][1], 120), width=2)
             if ctx.settings.get("theme", "accent") == name:
-                canvas.circle((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 19,
+                canvas.circle((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, P(19),
                               theme.color("text"), 2)
             ctx.hit(box, "theme.accent", name, hits=layer)
-        y += 52
+        y += P(52)
 
         widgets.section_label(canvas, (x0, y), theme, "Обои")
-        y += 24
-        thumb_w, thumb_h = 92, 56
-        per_row = max(1, int((x1 - x0) // (thumb_w + 12)))
+        y += P(24)
+        thumb_w, thumb_h = P(92), P(56)
+        per_row = max(1, int((x1 - x0) // (thumb_w + P(12))))
         for index, name in enumerate(WALLPAPERS):
             col, row = index % per_row, index // per_row
-            box = (x0 + col * (thumb_w + 12), y + row * (thumb_h + 34),
-                   x0 + col * (thumb_w + 12) + thumb_w, y + row * (thumb_h + 34) + thumb_h)
+            box = (x0 + col * (thumb_w + P(12)), y + row * (thumb_h + P(34)),
+                   x0 + col * (thumb_w + P(12)) + thumb_w, y + row * (thumb_h + P(34)) + thumb_h)
             image = wallpaper.render(name, thumb_w, thumb_h, theme.mode == "light")
-            canvas.rounded(box, 10, theme.color("surface_raised"))
-            canvas.paste(image, (box[0], box[1]))
             active = ctx.settings.get("theme", "wallpaper") == name
-            canvas.rounded(box, 10, theme.color("accent") if active else theme.color("border"),
-                           width=2)
-            canvas.text(((box[0] + box[2]) / 2, box[3] + 10), wallpaper.visible_name(name),
+            canvas.paste_rounded(image, box, 10)
+            canvas.rounded(box, P(10), theme.color("accent") if active else theme.color("border"),
+                           width=2 if active else 1.5)
+            canvas.text(((box[0] + box[2]) / 2, box[3] + P(10)), wallpaper.visible_name(name),
                         theme.metric("font_small"),
                         theme.color("text") if active else theme.color("text_dim"), anchor="mm")
             ctx.hit(box, "theme.wallpaper", name, hits=layer)
         rows = (len(WALLPAPERS) + per_row - 1) // per_row
-        y += rows * (thumb_h + 34) + 8
+        y += rows * (thumb_h + P(34)) + P(8)
 
         widgets.section_label(canvas, (x0, y), theme, "Масштаб интерфейса")
-        y += 22
+        y += P(22)
         scale = float(ctx.settings.get("theme", "scale"))
-        canvas.text((x1, y + 2), f"{scale:.2f}×", size, theme.color("text"), anchor="ra")
-        slider_box = (x0, y + 18, x1, y + 38)
+        canvas.text((x1, y + P(2)), f"{scale:.2f}×", size, theme.color("text"), anchor="ra")
+        slider_box = (x0, y + P(18), x1, y + P(38))
         widgets.slider(canvas, slider_box, theme, (scale - 0.75) / 1.0)
         ctx.hit(slider_box, "slider.set", "scale", hits=layer)
 
@@ -188,110 +232,112 @@ class SettingsPanel:
     def _render_panel(self, canvas, layer, x0, top, x1, bottom):
         ctx = self.ctx
         theme = ctx.theme
+        P = theme.px
         size = theme.metric("font_ui")
         y = top
 
         widgets.section_label(canvas, (x0, y), theme, "Расположение")
-        y += 24
+        y += P(24)
         position = ctx.settings.get("panel", "position")
         for index, (value, label, icon) in enumerate(
                 (("top", "Сверху", "chevron-down"), ("bottom", "Снизу", "chevron-down"))):
-            box = (x0 + index * 152, y, x0 + index * 152 + 142, y + 54)
+            box = (x0 + index * P(152), y, x0 + index * P(152) + P(142), y + P(54))
             active = position == value
-            canvas.rounded(box, 12, theme.color("surface_raised"))
+            canvas.rounded(box, P(12), theme.color("surface_raised"))
             if active:
-                canvas.rounded(box, 12, theme.color("accent"), width=2)
-            bar = (box[0] + 12, box[1] + 10, box[2] - 12, box[1] + 20)
+                canvas.rounded(box, P(12), theme.color("accent"), width=2)
+            bar = (box[0] + P(12), box[1] + P(10), box[2] - P(12), box[1] + P(20))
             if value == "top":
-                canvas.rounded(bar, 4, theme.color("accent"))
-                canvas.rounded((box[0] + 12, box[1] + 26, box[2] - 12, box[1] + 44), 4,
+                canvas.rounded(bar, P(4), theme.color("accent"))
+                canvas.rounded((box[0] + P(12), box[1] + P(26), box[2] - P(12), box[1] + P(44)), P(4),
                                theme.with_alpha("text", 18))
             else:
-                canvas.rounded((box[0] + 12, box[1] + 10, box[2] - 12, box[1] + 28), 4,
+                canvas.rounded((box[0] + P(12), box[1] + P(10), box[2] - P(12), box[1] + P(28)), P(4),
                                theme.with_alpha("text", 18))
-                canvas.rounded((box[0] + 12, box[1] + 34, box[2] - 12, box[1] + 44), 4,
+                canvas.rounded((box[0] + P(12), box[1] + P(34), box[2] - P(12), box[1] + P(44)), P(4),
                                theme.color("accent"))
             ctx.hit(box, "panel.position", value, hits=layer)
-            canvas.text(((box[0] + box[2]) / 2, box[3] + 12), label, size,
+            canvas.text(((box[0] + box[2]) / 2, box[3] + P(12)), label, size,
                         theme.color("text") if active else theme.color("text_dim"),
                         anchor="mm")
-        y += 92
+        y += P(92)
 
         widgets.section_label(canvas, (x0, y), theme, "Элементы панели")
-        y += 26
+        y += P(26)
         items = (
             ("show_tasks", "Задачи открытых окон", "Список окон на панели"),
             ("show_indicators", "Индикаторы сети и звука", "Сеть, громкость, батарея"),
             ("show_clock", "Часы и дата", "Открывают календарь"),
         )
         for key, label, hint in items:
-            row = (x0, y, x1, y + 52)
-            canvas.rounded(row, 12, theme.color("surface_raised"))
-            canvas.text((x0 + 14, y + 12), label, size, theme.color("text"))
-            canvas.text((x0 + 14, y + 30), hint, theme.metric("font_small"),
+            row = (x0, y, x1, y + P(52))
+            canvas.rounded(row, P(12), theme.color("surface_raised"))
+            canvas.text((x0 + P(14), y + P(12)), label, size, theme.color("text"))
+            canvas.text((x0 + P(14), y + P(30)), hint, theme.metric("font_small"),
                         theme.color("text_faint"))
-            toggle_box = (x1 - 120, y + 12, x1 - 20, y + 40)
+            toggle_box = (x1 - P(120), y + P(12), x1 - P(20), y + P(40))
             widgets.toggle(canvas, toggle_box, theme, ctx.settings.get("panel", key))
             ctx.hit(row, "setting.toggle", f"panel.{key}", hits=layer)
-            y += 60
+            y += P(60)
 
         widgets.section_label(canvas, (x0, y), theme, "Формат часов")
-        y += 26
+        y += P(26)
         for key, label in (("clock_24h", "24-часовой формат"), ("show_seconds", "Показывать секунды")):
-            row = (x0, y, x1, y + 42)
-            canvas.rounded(row, 12, theme.color("surface_raised"))
-            canvas.text((x0 + 14, (y + y + 42) / 2), label, size,
+            row = (x0, y, x1, y + P(42))
+            canvas.rounded(row, P(12), theme.color("surface_raised"))
+            canvas.text((x0 + P(14), (y + y + P(42)) / 2), label, size,
                         theme.color("text"), anchor="lm")
-            toggle_box = (x1 - 120, y + 7, x1 - 20, y + 35)
+            toggle_box = (x1 - P(120), y + P(7), x1 - P(20), y + P(35))
             widgets.toggle(canvas, toggle_box, theme, ctx.settings.get("panel", key))
             ctx.hit(row, "setting.toggle", f"panel.{key}", hits=layer)
-            y += 50
+            y += P(50)
 
     # --- Поведение -------------------------------------------------------
     def _render_behavior(self, canvas, layer, x0, top, x1, bottom):
         ctx = self.ctx
         theme = ctx.theme
+        P = theme.px
         size = theme.metric("font_ui")
         y = top
 
         widgets.section_label(canvas, (x0, y), theme, "Рабочие столы")
-        y += 26
+        y += P(26)
         count = int(ctx.settings.get("behavior", "workspace_count"))
-        row = (x0, y, x1, y + 58)
-        canvas.rounded(row, 12, theme.color("surface_raised"))
-        canvas.text((x0 + 14, y + 10), "Количество столов", size, theme.color("text"))
-        canvas.text((x0 + 14, y + 30), "Показывается индикаторами в центре панели",
+        row = (x0, y, x1, y + P(58))
+        canvas.rounded(row, P(12), theme.color("surface_raised"))
+        canvas.text((x0 + P(14), y + P(10)), "Количество столов", size, theme.color("text"))
+        canvas.text((x0 + P(14), y + P(30)), "Показывается индикаторами в центре панели",
                     theme.metric("font_small"), theme.color("text_faint"))
         for index, value in enumerate((2, 3, 4, 5, 6)):
-            box = (x1 - 40 - (4 - index) * 40, y + 12, x1 - (4 - index) * 40, y + 46)
+            box = (x1 - P(40) - (4 - index) * P(40), y + P(12), x1 - (4 - index) * P(40), y + P(46))
             active = count == value
             color = theme.color("accent") if active else theme.with_alpha("text", 22)
-            canvas.rounded(box, 9, color)
+            canvas.rounded(box, P(9), color)
             canvas.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), str(value),
                         size, theme.on_accent() if active else theme.color("text_dim"),
                         bold=active, anchor="mm")
             ctx.hit(box, "setting.set", ("behavior", "workspace_count", value), hits=layer)
-        y += 68
+        y += P(68)
 
         widgets.section_label(canvas, (x0, y), theme, "Интерфейс")
-        y += 26
+        y += P(26)
         for key, label, hint in (
             ("show_window_titles", "Названия окон на панели", "Иначе только иконки"),
             ("super_opens_menu", "Super открывает меню", "Клавиша Super — меню приложений"),
         ):
-            row = (x0, y, x1, y + 52)
-            canvas.rounded(row, 12, theme.color("surface_raised"))
-            canvas.text((x0 + 14, y + 12), label, size, theme.color("text"))
-            canvas.text((x0 + 14, y + 30), hint, theme.metric("font_small"),
+            row = (x0, y, x1, y + P(52))
+            canvas.rounded(row, P(12), theme.color("surface_raised"))
+            canvas.text((x0 + P(14), y + P(12)), label, size, theme.color("text"))
+            canvas.text((x0 + P(14), y + P(30)), hint, theme.metric("font_small"),
                         theme.color("text_faint"))
-            toggle_box = (x1 - 120, y + 12, x1 - 20, y + 40)
+            toggle_box = (x1 - P(120), y + P(12), x1 - P(20), y + P(40))
             widgets.toggle(canvas, toggle_box, theme, ctx.settings.get("behavior", key))
             ctx.hit(row, "setting.toggle", f"behavior.{key}", hits=layer)
-            y += 60
+            y += P(60)
 
         # Сочетания клавиш — только те, что действительно обрабатываются.
         widgets.section_label(canvas, (x0, y), theme, "Клавиатура")
-        y += 24
+        y += P(24)
         shortcuts = (
             ("Super", "Меню приложений"),
             ("Alt+Tab / Alt+Shift+Tab", "Переключение окон"),
@@ -301,18 +347,19 @@ class SettingsPanel:
             ("Super+Enter", "Терминал (Sway)"),
         )
         for index, (keys, meaning) in enumerate(shortcuts):
-            row_y = y + index * 26
-            canvas.rounded((x0, row_y, x0 + 172, row_y + 22), 7,
+            row_y = y + index * P(26)
+            canvas.rounded((x0, row_y, x0 + P(172), row_y + P(22)), P(7),
                            theme.with_alpha("text", 16))
-            canvas.text((x0 + 10, row_y + 11), keys, theme.metric("font_small") - 1,
+            canvas.text((x0 + P(10), row_y + P(11)), keys, theme.metric("font_small") - 1,
                         theme.color("text"), anchor="lm")
-            canvas.text((x0 + 186, row_y + 11), meaning, theme.metric("font_small"),
+            canvas.text((x0 + P(186), row_y + P(11)), meaning, theme.metric("font_small"),
                         theme.color("text_dim"), anchor="lm")
 
     # --- Система ---------------------------------------------------------
     def _render_system(self, canvas, layer, x0, top, x1, bottom):
         ctx = self.ctx
         theme = ctx.theme
+        P = theme.px
         size = theme.metric("font_small") + 1
         y = top
         memory = sysinfo.memory()
@@ -336,45 +383,47 @@ class SettingsPanel:
             ("Время работы", sysinfo.uptime()),
         )
         for label, value in rows:
-            row = (x0, y, x1, y + 38)
-            canvas.rounded(row, 10, theme.color("surface_raised"))
-            canvas.text((x0 + 14, (row[1] + row[3]) / 2), label, size,
+            row = (x0, y, x1, y + P(38))
+            canvas.rounded(row, P(10), theme.color("surface_raised"))
+            canvas.text((x0 + P(14), (row[1] + row[3]) / 2), label, size,
                         theme.color("text_dim"), anchor="lm")
-            canvas.ellipsized((x1 - 14, (row[1] + row[3]) / 2), value, size,
+            canvas.ellipsized((x1 - P(14), (row[1] + row[3]) / 2), value, size,
                               theme.color("text"), (x1 - x0) // 2, anchor="rm")
-            y += 44
+            y += P(44)
 
         if memory:
-            widgets.section_label(canvas, (x0, y + 4), theme, "Использование памяти")
-            y += 26
-            bar = (x0, y, x1, y + 10)
+            widgets.section_label(canvas, (x0, y + P(4)), theme, "Использование памяти")
+            y += P(26)
+            bar = (x0, y, x1, y + P(10))
             ratio = memory.get("percent", 0) / 100
-            canvas.rounded(bar, 5, theme.with_alpha("text", 26))
+            canvas.rounded(bar, P(5), theme.with_alpha("text", 26))
             if ratio > 0:
                 canvas.accent_gradient((bar[0], bar[1], bar[0] + (bar[2] - bar[0]) * ratio,
                                         bar[3]), 5, theme)
-            y += 24
+            y += P(24)
 
         widgets.section_label(canvas, (x0, y), theme, "Питание")
-        y += 26
+        y += P(26)
         supported = {a: (s, h) for a, _l, _i, s, h in ctx.actions.power_actions()}
         for index, (action, label, icon) in enumerate((
                 ("logout", "Выйти", "logout"),
                 ("reboot", "Перезагрузить", "reboot"),
                 ("shutdown", "Выключить", "shutdown"))):
             supported_flag, hint = supported.get(action, (False, "недоступно"))
-            box = (x0 + index * 136, y, x0 + index * 136 + 126, y + 44)
-            canvas.rounded(box, 11, theme.color("surface_raised"))
+            box = (x0 + index * P(136), y, x0 + index * P(136) + 126, y + P(44))
+            canvas.rounded(box, P(11), theme.color("surface_raised"))
             color = theme.color("text") if supported_flag else theme.color("text_faint")
-            canvas.icon(icon, box[0] + 12, (box[1] + box[3]) / 2 - 9, 18, color, 1.8)
-            canvas.text((box[0] + 38, (box[1] + box[3]) / 2), label, size, color, anchor="lm")
+            icon_sz = P(18)
+            canvas.icon(icon, box[0] + P(12), (box[1] + box[3]) / 2 - icon_sz / 2,
+                        icon_sz, color, 1.8)
+            canvas.text((box[0] + P(38), (box[1] + box[3]) / 2), label, size, color, anchor="lm")
             if supported_flag:
                 ctx.hit(box, "power", action, hits=layer)
             else:
                 ctx.hit(box, "power.unsupported", (action, label), hits=layer)
-                canvas.text((box[0] + 12, box[3] + 10), hint or "недоступно",
+                canvas.text((box[0] + P(12), box[3] + P(10)), hint or "недоступно",
                             theme.metric("font_small") - 1, theme.color("text_faint"))
-        y += 68
+        y += P(68)
         canvas.text((x0, y), "Настройки хранятся локально; интернет не требуется.",
                     theme.metric("font_small"), theme.color("text_faint"))
 
